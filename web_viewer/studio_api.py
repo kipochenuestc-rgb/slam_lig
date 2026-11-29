@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from rosbags.rosbag2 import ReaderError
+from uuid import UUID
+import localization_jobs
 from localization_view import bag_info, map_positions
 from projection import _pcd_sample, project, project_autoware
 
@@ -97,6 +99,41 @@ def localization_bag(directory: str):
 @app.get("/api/localization/maps")
 def localization_maps():
     return [{"id": key, "label": label} for key, label, _, kind in sources() if kind == "autoware"]
+
+
+@app.post("/api/localization/jobs", status_code=202)
+def start_localization(request: Request, replay: localization_jobs.Replay):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "请从本机界面操作")
+    for key, _, folder, kind in sources():
+        if key == replay.dataset and kind == "autoware":
+            try:
+                return localization_jobs.launch(replay, folder)
+            except (ReaderError, ValueError, OSError, KeyError) as error:
+                raise HTTPException(400, str(error)) from error
+    raise HTTPException(404, "请选择 Autoware 地图")
+
+
+@app.post("/api/localization/jobs/{identifier}/{action}")
+def control_localization(identifier: UUID, action: str, request: Request, position: float = 0):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "请从本机界面操作")
+    job = localization_jobs.JOBS / identifier.hex
+    if not job.is_dir() or action not in {"play", "pause", "stop"}:
+        raise HTTPException(404)
+    if action != "stop" and not (job/"ready").exists():
+        raise HTTPException(409, "等待节点就绪")
+    if action == "play" and not (job/"bag.log").exists():
+        if not 0 <= position < 1e10:
+            raise HTTPException(400, "bag 时刻无效")
+        (job/"offset").write_text(str(position))
+    (job/action).touch()
+    return {"action": action}
+
+
+@app.get("/api/localization/jobs/{identifier}")
+def localization_status(identifier: UUID):
+    return localization_jobs.status(identifier)
 
 
 @app.get("/api/localization/positions")

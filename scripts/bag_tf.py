@@ -20,7 +20,7 @@ def inspect_bag(bag, gnss_topic):
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
-def describe(bag, gnss_topic):
+def describe(bag, gnss_topic, lidar_topics=TOPICS, imu_topic='/imu/data'):
     import rosbag2_py
     from rclpy.serialization import deserialize_message
     from rosidl_runtime_py.utilities import get_message
@@ -30,7 +30,7 @@ def describe(bag, gnss_topic):
     if not info['relative_file_paths'] or any(not (bag / f).is_file() for f in info['relative_file_paths']):
         raise ValueError('bag 数据文件缺失')
     counts = {t['topic_metadata']['name']: t['message_count'] for t in info['topics_with_message_count']}
-    topics = [*TOPICS, '/imu/data', gnss_topic]
+    topics = [*lidar_topics, imu_topic, gnss_topic]
     frames, edges = {}, {}
     remaining = counts.get('/tf_static', 0)
     needed = {t for t in topics if counts.get(t)}
@@ -83,7 +83,7 @@ def describe(bag, gnss_topic):
         error = ''
         if not counts.get(topic): error = '无输入消息'
         elif not frame: error = '消息缺少 frame_id'
-        elif topic in TOPICS and sum(frames.get(t)==frame for t in TOPICS)>1: error = '多路雷达共用 frame_id'
+        elif topic in lidar_topics and sum(frames.get(t)==frame for t in lidar_topics)>1: error = '多路雷达共用 frame_id'
         elif frame not in known_frames: error = '静态 TF 树中缺少该帧'
         elif reference is None: error = '静态 TF 树中缺少 base_link'
         elif ancestor != root: error = '与参考系缺少静态 TF 链'

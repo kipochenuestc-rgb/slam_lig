@@ -31,5 +31,14 @@ Vue 运行时随程序提供。FastAPI 提供桌面页面、数据集和投影�
 - 在高德投影页选择地图并点击 **载入地图**。列表包含已有投影数据、已完成建图结果和保存的 Autoware 地图。也可点击 **打开地图文件夹**，从本机载入含有 `pointcloud_map.pcd` 与 `map_projector_info.yaml` 的 Autoware 地图目录。
 **点云视图**可载入当前地图，或者通过“打开 PCD”选择独立文件。地图列表中的大型 PCD 使用后端抽样预览，独立文件在本机解析。左键旋转、中键平移，右键或滚轮缩放。地面网格每格 1 米，屏幕标尺按相机焦点处的距离计算。`public/pointcloud.js` 负责三维渲染和相机控制，`studio_api.py` 的 pointcloud 接口提供地图预览点。
 
-定位页通过 `localization_view.py` 读取 ROS 2 bag 所选 NavSatFix topic，以 bag 记录时间驱动回放，取当前时刻之前最近一条采样。输出为 GNSS 天线在 LocalCartesian / WGS84 Autoware 地图中的 XYZ（米）。可拖动时间条、播放或暂停，并在本地点云和高德卫星底图间切换。高德底图使用同一套地图投影和定位结果。
+**定位**页支持四雷达 NDT + EKF 和 GNSS 天线回放。融合定位使用 [localization](https://github.com/kipochenuestc-rgb/localization) 的 C++ 前端和 NDT 节点，以及其 robot_localization EKF 配置。首次安装时，在项目根目录执行以下命令（Windows PowerShell，WSL Ubuntu 24.04 已安装 ROS 2 Jazzy、robot_localization、PCL 和 colcon）。
+
+```powershell
+git submodule update --init third_party/localization
+wsl -d Ubuntu-24.04 -- bash scripts/build_localization.sh
+```
+
+选择建图时的原始 bag、四路带单点时间的雷达 topic、IMU 和 NavSatFix，再选择同次建图导出的 LocalCartesian 地图。点击“启动定位节点”，拖动 bag 时间条选择起点，再点击“播放 bag”。暂停时节点继续运行，跳转时重新初始化定位。首帧从建图轨迹初始化，配准使用原运行目录中的 SurfMap。适配层根据所选消息的 frame_id 和 bag 内的静态 TF 将传感器统一到 base_link，陀螺仪使用原始角速度。
+
+定位结果保存在 `runs/localization/<任务编号>/`。其中 `trajectory.csv` 记录 bag 相对秒数、Autoware 地图中的 XYZ 和车体四元数，`quality.jsonl` 保存每次 NDT 配准的质量指标。任务结束后可拖动时间条或播放，并在本地点云和高德卫星底图间切换。对于单独导入的 Autoware 地图，可选 GNSS 天线回放查看天线的地图坐标。
 界面主题源文件为 workspace.pcss。工作区导航使用 Vue 和 Ant Design Vue。在 web_viewer 下运行 npm ci 和 npm run build:ui 可重新生成本地 JS 与 Tailwind CSS，桌面运行时直接使用 public 内的构建产物。

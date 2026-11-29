@@ -22,7 +22,9 @@ def bag_info(directory):
         raise HTTPException(400, "请选择含 metadata.yaml 的 ROS 2 bag 目录")
     with Reader(bag) as reader:
         topics = sorted({c.topic for c in reader.connections if c.msgtype == FIX})
-        return {"duration": reader.duration / 1e9, "topics": topics}
+        return {"duration": reader.duration / 1e9, "topics": topics,
+                "lidars": sorted({c.topic for c in reader.connections if c.msgtype == "sensor_msgs/msg/PointCloud2"}),
+                "imus": sorted({c.topic for c in reader.connections if c.msgtype == "sensor_msgs/msg/Imu"})}
 
 
 @lru_cache(maxsize=4)

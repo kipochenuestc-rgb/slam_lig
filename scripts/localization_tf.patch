@@ -1,0 +1,75 @@
+--- a/localization_geometry.hpp
++++ b/localization_geometry.hpp
+@@ -25,6 +25,7 @@
+   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+ 
+   std::array<Eigen::Matrix4d, 4> reference_from_lidar;
++  Eigen::Matrix3d base_from_imu = Eigen::Matrix3d::Identity();
+   Eigen::Vector3d gyro_bias = Eigen::Vector3d::Zero();
+   Eigen::Matrix4d reference_from_camera0 = Eigen::Matrix4d::Identity();
+   Eigen::Vector3d antenna_in_camera0 = Eigen::Vector3d::Zero();
+--- a/localization_geometry.cpp
++++ b/localization_geometry.cpp
+@@ -160,19 +160,15 @@
+     const std::filesystem::path& calibration_dir,
+     const std::filesystem::path& map_run,
+     const std::filesystem::path& gyro_bias_file) {
+-  const YAML::Node mount =
+-      YAML::LoadFile((calibration_dir / "config/imu_mount.json").string());
+-  const YAML::Node rig = YAML::LoadFile(
+-      (calibration_dir / "results/rig_cam0_with_lidars_paired_1203.json")
+-          .string());
+-  const YAML::Node antenna =
+-      YAML::LoadFile((calibration_dir / "config/antenna_mount.json").string());
+-  const YAML::Node bias = YAML::LoadFile(gyro_bias_file.string());
+-  const YAML::Node alignment =
+-      YAML::LoadFile((map_run / "gnss_alignment.json").string());
++  const YAML::Node tf = YAML::LoadFile(calibration_dir.string());
+   GeometryConfig config;
+-  LoadSensorGeometry(&config, mount, rig, antenna);
+-  LoadGnssGeometry(&config, bias, alignment);
++  for (size_t i = 0; i < config.reference_from_lidar.size(); ++i) {
++    config.reference_from_lidar[i] = ReadMatrix4(tf["rows"][i]["pose"]);
++  }
++  config.base_from_imu = ReadMatrix4(tf["rows"][4]["pose"]).block<3, 3>(0, 0);
++  config.antenna_in_camera0 = ReadMatrix4(tf["rows"][5]["pose"]).block<3, 1>(0, 3);
++  LoadGnssGeometry(&config, YAML::Load("{gyro_bias_rad_s: [0, 0, 0]}"),
++                   YAML::LoadFile((map_run / "gnss_alignment.json").string()));
+   return config;
+ }
+ 
+--- a/localization_frontend.cpp
++++ b/localization_frontend.cpp
+@@ -87,15 +87,9 @@
+ 
+ // 读取校准路径、地图对齐和定位门限参数。
+ void LocalizationFrontend::LoadParameters() {
+-  const std::string calibration =
+-      declare_parameter<std::string>("calibration_dir", "");
+-  const std::string map_run = declare_parameter<std::string>("map_run", "");
+-  const std::string bias = declare_parameter<std::string>("gyro_bias_file", "");
+-  if (calibration.empty() || map_run.empty() || bias.empty()) {
+-    throw std::invalid_argument(
+-        "必须提供 calibration_dir、map_run 和 gyro_bias_file");
+-  }
+-  geometry_ = GeometryConfig::Load(calibration, map_run, bias);
++  const auto tf_file = declare_parameter<std::string>("bag_tf_file", "");
++  const auto map_run = declare_parameter<std::string>("map_run", "");
++  geometry_ = GeometryConfig::Load(tf_file, map_run, {});
+   antenna_lever_arm_ = geometry_.AntennaLeverArm();
+   max_point_time_s_ = declare_parameter<double>("max_point_time_s", 0.15);
+   max_gnss_innovation_m_ =
+@@ -190,10 +184,9 @@
+     sensor_msgs::msg::Imu::ConstSharedPtr message) {
+   const double stamp =
+       StampSeconds(message->header.stamp.sec, message->header.stamp.nanosec);
+-  const Eigen::Vector3d angular_velocity(
+-      message->angular_velocity.x - geometry_.gyro_bias.x(),
+-      message->angular_velocity.y - geometry_.gyro_bias.y(),
+-      message->angular_velocity.z - geometry_.gyro_bias.z());
++  const Eigen::Vector3d angular_velocity = geometry_.base_from_imu *
++      Eigen::Vector3d(message->angular_velocity.x, message->angular_velocity.y,
++                      message->angular_velocity.z);
+   imu_history_.Add(stamp, angular_velocity);
+   imu_history_.TrimBefore(stamp - 3.0);
+   sensor_msgs::msg::Imu corrected = *message;

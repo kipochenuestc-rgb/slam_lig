@@ -5,33 +5,58 @@ const state = { meta: null, points: null, colors: null, tracks: null, mode: 'loc
 const controls = ['cloud-toggle', 'path-toggle', 'gnss-toggle', 'opacity', 'point-size', 'z-min', 'z-max'];
 // The localization marker is separate from the cloud raster so scrubbing never repaints the cloud.
 let liveXYZ = null, liveDot = null, satelliteDot = null;
+let trail = [], trailCanvas, satelliteLines = [];
 if (new URLSearchParams(location.search).has('localization')) {
   document.body.classList.add('localization-map');
+  $('path-toggle').checked = false;
+  $('gnss-toggle').checked = false;
   liveDot = document.createElement('span');
   liveDot.className = 'localization-dot';
   liveDot.hidden = true;
+  trailCanvas = document.createElement('canvas');
+  trailCanvas.className = 'localization-trail';
+  canvas.after(trailCanvas);
   stage.appendChild(liveDot);
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== parent || e.data?.type !== 'localization-position') return;
     liveXYZ = e.data.xyz;
+    trail = e.data.trail || [];
     updatePosition();
   });
   parent.postMessage({type:'localization-ready'}, location.origin);
 }
 function updatePosition() {
   if (!liveDot) return;
+  trailCanvas.hidden = state.mode !== 'local';
+  if (!trailCanvas.hidden) {
+    trailCanvas.width = canvas.width;
+    trailCanvas.height = canvas.height;
+    const context = trailCanvas.getContext('2d');
+    const scale = window.devicePixelRatio || 1;
+    context.setTransform(scale,0,0,scale,0,0);
+    for (const segment of trail) pathOn(context, segment, worldToScreen, '#cb381e');
+  }
   liveDot.hidden = !liveXYZ || !state.meta || state.mode !== 'local';
   if (!liveDot.hidden) {
     const [x,y] = worldToScreen(...liveXYZ);
     liveDot.style.left = x+'px'; liveDot.style.top = y+'px';
   }
   if (!state.map) return;
-  if (!liveXYZ || state.mode !== 'amap') { satelliteDot?.hide(); return; }
+  if (state.mode !== 'amap') { satelliteDot?.hide(); satelliteLines.forEach(line => line.hide()); return; }
   // Use the same bounds as the projected point cloud for the overlay marker.
   const [west,south,east,north] = state.meta.boundsENU;
   const sw = state.bounds.getSouthWest(), ne = state.bounds.getNorthEast();
-  const lng = sw.lng+(ne.lng-sw.lng)*(liveXYZ[0]-west)/(east-west);
-  const lat = sw.lat+(ne.lat-sw.lat)*(liveXYZ[1]-south)/(north-south);
+  const coordinate = ([x,y]) => [sw.lng+(ne.lng-sw.lng)*(x-west)/(east-west),
+      sw.lat+(ne.lat-sw.lat)*(y-south)/(north-south)];
+  const segments = trail.filter(segment => segment.length > 1);
+  while (satelliteLines.length > segments.length) state.map.remove(satelliteLines.pop());
+  segments.forEach((segment, i) => {
+    const path = segment.map(coordinate);
+    if (!satelliteLines[i]) satelliteLines[i] = new AMap.Polyline({map:state.map,path,strokeColor:'#cb381e',strokeWeight:3,zIndex:190});
+    else { satelliteLines[i].setPath(path); satelliteLines[i].show(); }
+  });
+  if (!liveXYZ) { satelliteDot?.hide(); return; }
+  const [lng,lat] = coordinate(liveXYZ);
   if (!satelliteDot) satelliteDot = new AMap.CircleMarker({map:state.map,center:[lng,lat],radius:7,
       fillColor:'#e34c32',fillOpacity:1,strokeColor:'#fff',strokeWeight:2,zIndex:200});
   satelliteDot.setCenter([lng,lat]); satelliteDot.show();

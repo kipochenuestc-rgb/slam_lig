@@ -120,6 +120,14 @@ def load_mapping_config(args):
         args.params_file = ROOT / 'config/profiles/session_20261124_params.yaml'
     params_path = args.params_file or ROOT / 'config/params.yaml'
     lio_params = yaml.safe_load(params_path.read_text())
+    if bag and args.input == 'raw':
+        from bag_tf import sensor_topics
+        metadata = yaml.safe_load((bag / 'metadata.yaml').read_text())['rosbag2_bagfile_information']
+        if len(sensor_topics(metadata, gnss_topic)[0]) == 1:
+            # 固态合并点云没有物理扫描线，沿用已有表面配准和陀螺仪去畸变路径。
+            params = lio_params['/**']['ros__parameters']
+            params.setdefault('solidStateSurfaceOnly', True)
+            params.setdefault('useImuOdometryPrediction', False)
     return bag, gnss_topic, lio_params
 
 
@@ -357,9 +365,11 @@ def audit_imu_relay(args, bag, run, status):
     try:
         metadata = yaml.safe_load((bag / 'metadata.yaml').read_text())['rosbag2_bagfile_information']
         topics = metadata['topics_with_message_count']
+        from bag_tf import sensor_topics
+        _, imu_topic, _ = sensor_topics(metadata, args.gnss_topic or '/gnss/fix_fixed')
         expected = next(
             (topic['message_count'] for topic in topics
-             if topic['topic_metadata']['name'] == '/imu/data'),
+             if topic['topic_metadata']['name'] == imu_topic),
             0,
         )
         published = json.loads(bridge_status.read_text())['counts'].get('imu_published', 0)
@@ -399,10 +409,11 @@ def run_mapping(args, mode):
     if mode == 'replay' and args.input == 'raw':
         from bag_tf import inspect_bag
         rig = inspect_bag(bag, gnss_topic)
-        rows = rig['rows'][:5] if args.no_gnss else rig['rows']
+        rows = rig['rows'][:-1] if args.no_gnss else rig['rows']
         invalid = [r['topic'] + ': ' + r['error'] for r in rows if r['error']]
         if invalid:
             raise ValueError('bag TF 校验失败：' + '；'.join(invalid))
+        gnss_topic = rig['rows'][-1]['topic']
     close_saved_viewers()
     run.mkdir(exist_ok=False)
     environment = {**os.environ, 'SLAM_RUN_DIR': str(run)}
@@ -413,7 +424,14 @@ def run_mapping(args, mode):
         rig_path.write_text(json.dumps(rig, indent=2))
         commands['fusion'] = ['python3', '-u', str(ROOT / 'scripts/fusion_node.py'),
                               '--ros-args', '-p', 'tf_snapshot:=' + str(rig_path)]
-        imu = rows[4]['pose']
+        imu = rows[-2]['pose']
+        commands['bridge'] += ['-p', 'imu_topic:=' + rows[-2]['topic']]
+        player = commands['player']
+        del player[player.index('--topics'):]
+        player += ['--topics', rows[-2]['topic']]
+        if not args.no_gnss:
+            player.append(gnss_topic)
+        player += [row['topic'] for row in rows[:-2]]
         params = lio_params['/**']['ros__parameters']
         params['extrinsicTrans'] = [imu[i][3] for i in range(3)]
         rotation = [imu[i][j] for i in range(3) for j in range(3)]

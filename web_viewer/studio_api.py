@@ -222,7 +222,7 @@ def atlas(dataset: str, asset: str):
 
 @app.get("/")
 def home():
-    return FileResponse(PUBLIC / "desktop.html")
+    return FileResponse(PUBLIC / "desktop.html", headers={"cache-control": "no-cache"})
 
 
 @app.api_route("/api/{route:path}", methods=["GET", "POST"])
@@ -250,4 +250,13 @@ async def existing_service(request: Request, route: str):
                              "cache-control":"no-store"})
 
 
-app.mount("/", StaticFiles(directory=PUBLIC), name="public")
+class ApplicationFiles(StaticFiles):
+    """每次载入界面时重新校验静态资源，避免更新后沿用旧版定位脚本。"""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers['cache-control'] = 'no-cache'
+        return response
+
+
+app.mount("/", ApplicationFiles(directory=PUBLIC), name="public")

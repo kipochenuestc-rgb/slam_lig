@@ -34,8 +34,8 @@ class GNSSBridge(Node):
         self.imu_attitudes = deque(maxlen=1000)
         self.attitude_anchor = None
         if self.rig and self.p('gnss_enabled'):
-            self.arm = np.asarray(self.rig[5]['pose'])[:3,3]
-            self.imu_from_body = Rotation.from_matrix(np.asarray(self.rig[4]['pose'])[:3,:3]).inv()
+            self.arm = np.asarray(self.rig[-1]['pose'])[:3,3]
+            self.imu_from_body = Rotation.from_matrix(np.asarray(self.rig[-2]['pose'])[:3,:3]).inv()
         if self.p('apply_imu_bias'):
             bias=json.loads(pathlib.Path(self.p('imu_bias_file')).read_text());self.gyro_bias=np.array(bias['gyro_bias_rad_s']);self.accel_bias=np.array(bias['accel_bias_m_s2'])
         if not self.p('gnss_enabled'):pass
@@ -55,7 +55,7 @@ class GNSSBridge(Node):
         self.get_logger().info(f"GNSS enabled={self.p('gnss_enabled')}; IMU input={self.p('imu_topic')}; measurement stamps preserved")
 
     def imu(self,m):
-        if self.rig and m.header.frame_id.strip('/') != self.rig[4]['frame']:
+        if self.rig and m.header.frame_id.strip('/') != self.rig[-2]['frame']:
             raise ValueError('IMU frame_id 与 bag TF 快照不符')
         ns=stamp_ns(m)
         if self.last_imu_ns is not None:self.max_imu_gap_ns=max(self.max_imu_gap_ns,ns-self.last_imu_ns)
@@ -77,7 +77,7 @@ class GNSSBridge(Node):
 
     def gnss(self,m):
         if not self.p('gnss_enabled'):return
-        if self.rig and m.header.frame_id.strip('/') != self.rig[5]['frame']:
+        if self.rig and m.header.frame_id.strip('/') != self.rig[-1]['frame']:
             raise ValueError('GNSS frame_id 与 bag TF 快照不符')
         self.count['fix_received']+=1;ns=stamp_ns(m)
         if m.status.status<0 or not np.isfinite([m.longitude,m.latitude,m.altitude]).all() or not -180<=m.longitude<=180 or not -90<m.latitude<90:

@@ -11,16 +11,16 @@ import yaml
 def prepare(out, bag, topics):
     from bag_tf import describe
 
-    geometry = describe(bag, topics[-1], topics[:4], topics[4])
+    geometry = describe(bag, topics[-1], topics[:-2], topics[-2])
     for row in geometry['rows']:
         if row['error']:
             raise ValueError(f"{row['topic']} ({row['frame']}): {row['error']}")
     (out/'bag_tf.json').write_text(json.dumps(geometry))
     run = json.loads((out/'request.json').read_text())['map_run']
     params = dict(bag_tf_file=str(out/'bag_tf.json'), map_run=run,
-                  lidar_topics=topics[:4], reliable_replay=True)
+                  lidar_topics=topics[:-2], reliable_replay=True)
     (out/'frontend.yaml').write_text(yaml.safe_dump({'/**': {'ros__parameters': params}}))
-    qos = {topic: dict(history='keep_last', depth=512 if topic == topics[4] else 20,
+    qos = {topic: dict(history='keep_last', depth=512 if topic == topics[-2] else 20,
                        reliability='reliable', durability='volatile') for topic in topics}
     (out/'qos.yaml').write_text(yaml.safe_dump(qos))
 

@@ -46,8 +46,8 @@ async function browse(dir) {
     displayInputs(inputs,selected);
     inputsReady = Boolean(selected && inputs.filesOk && inputs.rows.every(row=>row.count > 0 && row.pose));
     el('rig-context').textContent = selected ?
-      selected + (inputsReady?' · 6 路输入与 TF 已就绪':(inputs.filesOk?' · 输入或 TF 不完整，见下表':' · 缺少 bag 数据文件')) :
-      '选择 bag 后读取六路输入的 frame_id 和录包 TF';
+      selected + (inputsReady?' · '+inputs.rows.length+' 路输入与 TF 已就绪':(inputs.filesOk?' · 输入或 TF 不完整，见下表':' · 缺少 bag 数据文件')) :
+      '选择 bag 后读取传感器输入的 frame_id 和录包 TF';
     update();
   } catch (error) { if (sequence === version) {el('error').textContent = error.message; el('rig-context').textContent='未能读取所选目录或 TF';} }
 }

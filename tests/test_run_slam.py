@@ -3,9 +3,11 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 import run_slam
+from bag_tf import sensor_topics
 
 
 def make_lio_params():
@@ -22,6 +24,52 @@ def make_lio_params():
 
 class RunSlamCommandTests(unittest.TestCase):
     """检查不同运行模式对应的节点和回放参数。"""
+
+    def test_merged_defaults_use_surface_registration_and_respect_overrides(self):
+        """合并固态点云使用表面配准，显式参数文件仍能覆盖默认值。"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / 'config'
+            config.mkdir()
+            bag = root / 'bag'
+            bag.mkdir()
+            (config / 'dataset.json').write_text('{}')
+            (config / 'bridge.yaml').write_text(yaml.safe_dump({
+                '/**': {'ros__parameters': {'gnss_topic': '/gnss/fix_fixed'}},
+            }))
+            (bag / 'metadata.yaml').write_text(yaml.safe_dump({
+                'rosbag2_bagfile_information': {'topics_with_message_count': [
+                    {'topic_metadata': {'name': '/sensing/point_cloud_hasco_4lidars'}},
+                ]},
+            }))
+            _, args = run_slam.parse_arguments(['--bag', str(bag)])
+            for overrides in ({}, {'solidStateSurfaceOnly': False, 'useImuOdometryPrediction': True}):
+                params = make_lio_params()
+                params['/**']['ros__parameters'].pop('useImuOdometryPrediction')
+                params['/**']['ros__parameters'].update(overrides)
+                (config / 'params.yaml').write_text(yaml.safe_dump(params))
+                with patch.object(run_slam, 'ROOT', root):
+                    _, _, loaded = run_slam.load_mapping_config(args)
+                actual = loaded['/**']['ros__parameters']
+                self.assertEqual(actual['solidStateSurfaceOnly'], overrides.get('solidStateSurfaceOnly', True))
+                self.assertEqual(actual['useImuOdometryPrediction'], overrides.get('useImuOdometryPrediction', False))
+
+    def test_detect_merged_recording_and_explicit_gnss(self):
+        """新版录制自动识别合并点云，同时尊重显式 GNSS 输入。"""
+        info = {'topics_with_message_count': [
+            {'topic_metadata': {'name': topic}} for topic in [
+                '/sensing/point_cloud_hasco_4lidars', '/sensing/Data_IMU',
+                '/sensing/gnss/fix_fixed',
+            ]
+        ]}
+        self.assertEqual(sensor_topics(info, '/gnss/fix_fixed'), (
+            ['/sensing/point_cloud_hasco_4lidars'], '/sensing/Data_IMU', '/sensing/gnss/fix_fixed',
+        ))
+        self.assertEqual(sensor_topics(info, '/custom/fix')[-1], '/custom/fix')
+        legacy = {'topics_with_message_count': [
+            {'topic_metadata': {'name': f'/point_cloud_hasco{i}'}} for i in range(1, 5)
+        ]}
+        self.assertEqual(sensor_topics(legacy, '/gnss/fix_fixed')[1:], ('/imu/data', '/gnss/fix_fixed'))
 
     def test_live_mode_uses_wall_clock_without_player(self):
         """实时建图不启动 bag 播放器，并关闭仿真时钟。"""

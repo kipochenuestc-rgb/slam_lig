@@ -22,7 +22,7 @@ active = None
 class Replay(BaseModel):
     directory: str
     dataset: str
-    lidars: list[str] = Field(min_length=4, max_length=4)
+    lidars: list[str] = Field(min_length=1, max_length=4)
     imu: str
     topic: str
     start: float = Field(default=0, ge=0, allow_inf_nan=False)
@@ -52,9 +52,10 @@ def launch(replay, folder):
         raise ValueError('请选择以 base_link 为基准建图的地图')
     info = bag_info(bag)
     topics = [*replay.lidars, replay.imu, replay.topic]
-    if (len(set(topics)) != 6 or not set(replay.lidars) <= set(info['lidars'])
+    if (len(replay.lidars) not in {1, 4} or len(set(topics)) != len(topics)
+            or not set(replay.lidars) <= set(info['lidars'])
             or replay.imu not in info['imus'] or replay.topic not in info['topics']):
-        raise ValueError('请选择 bag 中四路不同的点云、一路 IMU 和一路 NavSatFix')
+        raise ValueError('请选择一路合并点云或四路独立点云，以及 IMU 和 NavSatFix')
     if replay.start >= info['duration']:
         raise ValueError('开始时刻超出 bag 时长')
     with lock:

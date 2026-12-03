@@ -16,7 +16,10 @@ export ROS_DOMAIN_ID=86 ROS_AUTOMATIC_DISCOVERY_RANGE=SYSTEM_DEFAULT OMP_NUM_THR
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp FASTRTPS_DEFAULT_PROFILES_FILE="$root/config/localization_dds.xml"
 exec 9>"/tmp/adtoolbox-ndt-$UID.lock"
 flock -n 9 || { echo '已有定位任务正在运行'; exit 1; }
-python3 "$root/scripts/localization_record.py" prepare "$out" "$bag" "$@"
+topics=("$@")
+imu=${topics[${#topics[@]}-2]}
+gnss=${topics[${#topics[@]}-1]}
+python3 "$root/scripts/localization_record.py" prepare "$out" "$bag" "${topics[@]}"
 pids=()
 launch() {
     local name=$1
@@ -33,7 +36,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 ros=(--ros-args -p use_sim_time:=true)
 launch tf "$(ros2 pkg prefix tf2_ros)/lib/tf2_ros/static_transform_publisher" --frame-id map --child-frame-id localization_odom
-launch frontend "$bin/localization_frontend" "${ros[@]}" --params-file "$out/frontend.yaml" -r "/imu/data:=$5" -r "/gnss/fix_fixed:=$6"
+launch frontend "$bin/localization_frontend" "${ros[@]}" --params-file "$out/frontend.yaml" -r "/imu/data:=$imu" -r "/gnss/fix_fixed:=$gnss"
 launch ekf "$(ros2 pkg prefix robot_localization)/lib/robot_localization/ekf_node" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_ekf.yaml" -r odometry/filtered:=/localization/ekf
 launch ndt "$bin/ndt_localizer" "${ros[@]}" -p "map_file:=$run/map/SurfMap.pcd" -p "pose_file:=$run/map/transformations.pcd" -p "trajectory_file:=$run/trajectory.csv"
 launch recorder python3 "$root/scripts/localization_record.py" record "$out" "$bag" "$run"

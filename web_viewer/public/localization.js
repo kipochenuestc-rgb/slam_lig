@@ -52,12 +52,20 @@ function baseMap() {
     const dataset = $('maps').value;
     $('map').src = dataset ? '/atlas/' + encodeURIComponent(dataset) + '/index.html?localization=1&view=' + ($('sat').checked?'satellite':'local') : 'about:blank';
 }
+function selectedLidars() {
+    return sensors.slice(0,4).filter(select => !select.parentElement.hidden).map(select => select.value);
+}
+function inputsReady() {
+    const lidars = selectedLidars();
+    return Boolean(bag && $('maps').value && $('topic').value && sensors[4].value &&
+        [1,4].includes(lidars.length) && lidars.every(Boolean) && new Set(lidars).size === lidars.length);
+}
 async function positions() {
     resetSamples();
     const id = version;
     const fused = $('mode').value === 'ndt';
     $('fusion').hidden = !fused;
-    $('run').disabled = !bag || !$('maps').value || !$('topic').value || sensors.some(s => !s.value);
+    $('run').disabled = !inputsReady();
     if (fused) {
         $('play').textContent = '播放 bag';
         $('time').disabled = !bag;
@@ -93,6 +101,9 @@ async function inspect() {
         $('time').max = duration; $('time').value = 0;
         options($('topic'), info.topics.map(name => ({id:name,label:name})));
         sensors.forEach((select, i) => {
+            select.parentElement.hidden = info.lidars.length === 1 && i > 0 && i < 4;
+            select.parentElement.firstChild.textContent = i === 4 ? 'IMU ' :
+                (info.lidars.length === 1 ? '合并点云 ' : '雷达 ' + (i+1) + ' ');
             const names = i === 4 ? info.imus : info.lidars;
             options(select, names.map(name => ({id:name,label:name})));
             const preferred = i === 4 ? '/imu/data' : '/point_cloud_hasco' + (i+1);
@@ -181,7 +192,7 @@ const command = (action, target = 0) => api(path() + '/' + action + '?position='
 function buttons() {
     const locked = busy || Boolean(job);
     for (const control of document.querySelectorAll('#bagForm input,#bagForm button,#fusion select,#mode,#topic,#maps,#import,#importForm button')) control.disabled = locked;
-    $('run').disabled = busy || !bag || !$('maps').value;
+    $('run').disabled = busy || (!job && !inputsReady());
     $('run').textContent = job ? '停止定位节点' : '启动定位节点';
     $('play').disabled = busy || !job || phase === 'loading';
     $('play').textContent = phase === 'playing' ? '暂停 bag' : '播放 bag';
@@ -203,6 +214,10 @@ async function refreshJob() {
         phase = data.state;
         job = '';
         if (phase === 'failed') throw Error(data.error + ' · ' + data.folder);
+        if (phase === 'done' && data.samples) {
+            rows = data.samples;
+            showTime();
+        }
         $('status').textContent = (phase === 'done' ? 'bag 已播完' : '定位节点已停止') + ' · ' + data.folder;
         return;
     }
@@ -229,7 +244,7 @@ async function waitFor(expected) {
 async function startNodes(target) {
     $('status').textContent = '正在启动定位节点…';
     const result = await api('/api/localization/jobs', {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({directory:bag,dataset:$('maps').value,lidars:sensors.slice(0,4).map(s=>s.value),
+        body:JSON.stringify({directory:bag,dataset:$('maps').value,lidars:selectedLidars(),
             imu:sensors[4].value,topic:$('topic').value,start:target})});
     job = result.id;
     phase = 'loading';

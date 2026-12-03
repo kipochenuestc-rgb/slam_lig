@@ -127,7 +127,8 @@ def fuse_messages(messages, transforms, output_frame=OUTPUT_FRAME):
         points['intensity']=channel('intensity')[valid]
         points['time']=relative
         points['source_time_us']=micros
-        points['lidar_id']=sensor+1
+        # 合并输入没有原始雷达编号，以 0 表示未知来源。
+        points['lidar_id']=sensor+1 if len(messages)>1 else 0
         elevation=np.degrees(np.arctan2(xyz[:,2],np.hypot(xyz[:,0],xyz[:,1])))
         row=np.floor((elevation+50)/.5).astype(np.int32)
         points['ring']=np.where((row>=0)&(row<200),row,65535)

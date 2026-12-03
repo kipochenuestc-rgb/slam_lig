@@ -28,6 +28,8 @@ def filter_points(points, min_range=1.5, max_range=100., leaf_size=.2, mean_k=20
     points=points[np.argsort(points['time'],kind='stable')]
     if points.dtype!=DTYPE:raise ValueError('Filter changed the declared point layout')
     counts={str(i):int(np.count_nonzero(points['lidar_id']==i)) for i in range(1,5)}
+    if np.any(points['lidar_id']==0):
+        counts['0']=int(np.count_nonzero(points['lidar_id']==0))
     return points,{'input_points':original,'after_range':after_range,'after_voxel':after_voxel,'output_points':len(points),'per_lidar':counts}
 
 def filter_message(message,**options):

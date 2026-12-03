@@ -12,6 +12,17 @@ from fusion_core import TOPICS
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def sensor_topics(info, gnss_topic):
+    """从元数据识别四路原始点云或新版合并点云及其配套话题。"""
+    topics = {t['topic_metadata']['name'] for t in info['topics_with_message_count']}
+    merged = '/sensing/point_cloud_hasco_4lidars'
+    if merged in topics and not all(topic in topics for topic in TOPICS):
+        if gnss_topic == '/gnss/fix_fixed':
+            gnss_topic = '/sensing/gnss/fix_fixed'
+        return [merged], '/sensing/Data_IMU', gnss_topic
+    return TOPICS, '/imu/data', gnss_topic
+
+
 def inspect_bag(bag, gnss_topic):
     args = ['bash', str(ROOT / 'scripts/ros_env.sh'), 'python3', __file__, str(bag), gnss_topic]
     proc = subprocess.run(args, capture_output=True, text=True)
@@ -20,13 +31,17 @@ def inspect_bag(bag, gnss_topic):
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
-def describe(bag, gnss_topic, lidar_topics=TOPICS, imu_topic='/imu/data'):
+def describe(bag, gnss_topic, lidar_topics=None, imu_topic=None):
     import rosbag2_py
     from rclpy.serialization import deserialize_message
     from rosidl_runtime_py.utilities import get_message
     from scipy.spatial.transform import Rotation
 
     info = yaml.safe_load((bag / 'metadata.yaml').read_text())['rosbag2_bagfile_information']
+    if lidar_topics is None:
+        lidar_topics, detected_imu, gnss_topic = sensor_topics(info, gnss_topic)
+        imu_topic = imu_topic or detected_imu
+    imu_topic = imu_topic or '/imu/data'
     if not info['relative_file_paths'] or any(not (bag / f).is_file() for f in info['relative_file_paths']):
         raise ValueError('bag 数据文件缺失')
     counts = {t['topic_metadata']['name']: t['message_count'] for t in info['topics_with_message_count']}
@@ -77,7 +92,8 @@ def describe(bag, gnss_topic, lidar_topics=TOPICS, imu_topic='/imu/data'):
     root, root_from_base = root_pose('base_link')
     reference = np.linalg.inv(root_from_base) if 'base_link' in known_frames else None
     rows = []
-    for name, topic in zip(['HASCO 1','HASCO 2','HASCO 3','HASCO 4','IMU','GNSS'],topics):
+    names = ['HASCO 合并点云'] if len(lidar_topics) == 1 else ['HASCO 1','HASCO 2','HASCO 3','HASCO 4']
+    for name, topic in zip([*names, 'IMU', 'GNSS'],topics):
         frame = frames.get(topic, '')
         ancestor, pose = root_pose(frame)
         error = ''

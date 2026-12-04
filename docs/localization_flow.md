@@ -4,6 +4,25 @@
 
 输入是已知的点云地图、当前实时或回放的点云、IMU，以及可用时的 GNSS。车辆初始位置和朝向未知，不要求使用建图 bag，不要求时间对齐，也不假设车辆从地图原点或建图起点出发。
 
+## ROS 2 命名空间
+
+定位节点统一使用 `/localization` 命名空间（ROS domain ID 仍为 86）：
+
+- `/localization/localization_frontend`
+- `/localization/ndt_map_localizer`
+- `/localization/ekf_filter_node`
+- `/localization/adtoolbox_recorder`
+- `/localization/rosbag2_player`
+- `/localization/map_to_odom`，以及定位节点内部创建的 TF listener。
+
+播放器服务为 `/localization/rosbag2_player/pause` 和 `/localization/rosbag2_player/resume`。传感器原始话题及全局 `/clock`、`/tf`、`/tf_static` 保持原路径；已有 `/localization/...` 定位数据话题不重复增加前缀。坐标帧名称 `map`、`localization_odom` 与 `localization_base` 不因节点命名空间改变。
+
+在 WSL 终端查询节点：
+
+```bash
+bash /mnt/d/slam/slam_lig/scripts/localization_ros_env.sh ros2 node list --no-daemon --spin-time 3
+```
+
 ## 主流程
 
 ```mermaid

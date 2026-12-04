@@ -60,7 +60,7 @@ def record(out, bag, run):
     geometry = json.loads((out/'bag_tf.json').read_text(encoding='utf-8'))
     from localization_initial import initial_pose
     rclpy.init()
-    node = rclpy.create_node('adtoolbox_recorder')
+    node = rclpy.create_node('adtoolbox_recorder', namespace='/localization')
     from localization_files import write_snapshot
 
     def snapshot(name, text):

@@ -35,10 +35,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-ros=(--ros-args -p use_sim_time:=true)
-launch tf "$(ros2 pkg prefix tf2_ros)/lib/tf2_ros/static_transform_publisher" --frame-id map --child-frame-id localization_odom
+ros=(--ros-args -r __ns:=/localization -p use_sim_time:=true)
+launch tf "$(ros2 pkg prefix tf2_ros)/lib/tf2_ros/static_transform_publisher" --frame-id map --child-frame-id localization_odom --ros-args -r __ns:=/localization -r __node:=map_to_odom
 launch frontend "$bin/localization_frontend" "${ros[@]}" --params-file "$out/frontend.yaml" -r "/imu/data:=$imu" -r "/gnss/fix_fixed:=$gnss"
-launch ekf "$(ros2 pkg prefix robot_localization)/lib/robot_localization/ekf_node" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_ekf.yaml" -p disabled_at_startup:=true -p odom0:=/localization/ndt_fusion -r odometry/filtered:=/localization/ekf -r set_pose:=/localization/reset_pose -r toggle:=/localization/toggle_filter -r enable:=/localization/enable_filter
+launch ekf "$(ros2 pkg prefix robot_localization)/lib/robot_localization/ekf_node" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_ekf.yaml" -p disabled_at_startup:=true -r /localization/ndt:=/localization/ndt_fusion -r odometry/filtered:=/localization/ekf -r set_pose:=/localization/reset_pose -r toggle:=/localization/toggle_filter -r enable:=/localization/enable_filter
 launch ndt "$bin/ndt_localizer" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_initial_search.yaml" --params-file "$out/ndt.yaml" -p "map_file:=$run/map/SurfMap.pcd"
 launch recorder python3 "$root/scripts/localization_record.py" record "$out" "$bag" "$run"
 check_nodes() {
@@ -66,18 +66,18 @@ else
     args=(--playback-duration "$duration")
 fi
 phase playing
-ros2 bag play -i "$bag" --disable-keyboard-controls --delay 1 --start-offset "$start" "${args[@]}" --rate 0.5 --clock-topics-all --qos-profile-overrides-path "$out/qos.yaml" --topics "$@" >"$out/bag.log" 2>&1 &
+ros2 bag play -i "$bag" --remap __ns:=/localization /clock:=/clock --disable-keyboard-controls --delay 1 --start-offset "$start" "${args[@]}" --rate 0.5 --clock-topics-all --qos-profile-overrides-path "$out/qos.yaml" --topics "$@" >"$out/bag.log" 2>&1 &
 player=$!
 last_clock=
 last_tick=$SECONDS
 while kill -0 "$player" 2>/dev/null; do
     [[ -f "$out/stop" ]] && exit 0
     if [[ -f "$out/pause" ]]; then
-        timeout 12 ros2 service call /rosbag2_player/pause rosbag2_interfaces/srv/Pause '{}' >/dev/null
+        timeout 12 ros2 service call /localization/rosbag2_player/pause rosbag2_interfaces/srv/Pause '{}' >/dev/null
         rm "$out/pause"
         phase paused
     elif [[ -f "$out/play" ]]; then
-        timeout 12 ros2 service call /rosbag2_player/resume rosbag2_interfaces/srv/Resume '{}' >/dev/null
+        timeout 12 ros2 service call /localization/rosbag2_player/resume rosbag2_interfaces/srv/Resume '{}' >/dev/null
         rm "$out/play"
         phase playing
     fi

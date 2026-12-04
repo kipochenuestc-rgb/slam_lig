@@ -83,3 +83,6 @@ wsl -d Ubuntu-24.04 -- bash scripts/build_localization.sh
 GNSS 固定转非固定立即降权；恢复固定解默认需连续 5 个样本，再在 3 秒内逐渐恢复权重。配置中的方差为平方米。GNSS 突变超过 `gnss_max_innovation_m` 时不直接拉动融合位置；仍保留其原始位置用于重新初始化搜索。正常 NDT 跟踪不因 GNSS 状态切换强制重启。质量详情显示 GNSS 确认状态、有效方差与 NDT 降级模式。
 
 Web 回放中的 `map` 与 `localization_odom` 固定为恒等变换。适配层将已确认 NDT 与 GNSS 测量转发为 EKF 世界帧的消息，避免启动时 TF 发现延迟导致首个位置测量丢失；原始 NDT 位姿仍以 map 发布。
+
+
+定位节点统一在 `/localization` 命名空间下运行，包括前端、NDT、EKF、记录器、bag 播放器及 TF 节点。暂停/继续服务路径为 `/localization/rosbag2_player/pause`、`/localization/rosbag2_player/resume`。ROS domain 仍为 86；全局时钟、TF 和原始传感器话题保持原路径。EKF YAML 通过 `/**/ekf_filter_node` 同时匹配根命名空间与定位命名空间。

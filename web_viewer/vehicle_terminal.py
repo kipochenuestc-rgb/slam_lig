@@ -1,0 +1,72 @@
+"""本机工作区的交互式 OpenSSH 终端。"""
+import asyncio
+import ipaddress
+import re
+import shutil
+from contextlib import suppress
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+router = APIRouter()
+
+
+@router.websocket("/api/vehicle/terminal")
+async def vehicle_terminal(ws: WebSocket, host: str, username: str):
+    if ws.url.hostname not in {"127.0.0.1", "localhost"} or ws.headers.get("origin") != f"http://{ws.url.netloc}":
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    terminal = None
+    tasks = []
+    try:
+        from winpty import PTY
+        host = str(ipaddress.IPv4Address(host))
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}", username):
+            raise ValueError("SSH 用户名无效")
+        ssh = shutil.which("ssh.exe")
+        if not ssh:
+            raise ValueError("请安装 Windows OpenSSH 客户端")
+        terminal = PTY(80, 24)
+        terminal.spawn(ssh, f" -tt -e none -o ConnectTimeout=10 -l {username} {host}")
+
+        async def output():
+            while True:
+                try:
+                    data = terminal.read(blocking=False)
+                except Exception:
+                    if terminal.isalive():
+                        raise
+                    break
+                if data:
+                    await ws.send_text(data)
+                elif not terminal.isalive():
+                    break
+                else:
+                    await asyncio.sleep(.025)
+
+        async def keyboard():
+            while True:
+                event = await ws.receive_json()
+                if event["type"] == "input":
+                    terminal.write(event["data"])
+                elif event["type"] == "resize":
+                    terminal.set_size(max(2, min(500, int(event["cols"]))),
+                                      max(1, min(250, int(event["rows"]))))
+
+        tasks = [asyncio.create_task(output()), asyncio.create_task(keyboard())]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+        await ws.close()
+    except WebSocketDisconnect:
+        pass
+    except Exception as error:
+        with suppress(RuntimeError, OSError):
+            await ws.send_text(f"\r\n终端错误：{error}\r\n")
+            await ws.close(code=1011)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        # 释放 Windows 伪控制台，同时关闭该会话的 SSH 客户端。
+        terminal = None

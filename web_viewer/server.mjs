@@ -32,6 +32,11 @@ if(args.includes('--check')){
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,`http://localhost:${port}`);
+    if(url.pathname==='/api/shutdown' && req.method==='POST'){
+      if(req.headers.origin!==`http://127.0.0.1:${port}` && req.headers.origin!==`http://localhost:${port}`){res.writeHead(403).end();return;}
+      res.writeHead(200,{'Content-Type':'application/json'}).end('{"stopping":true}');
+      setTimeout(stop,50);return;
+    }
     if(url.pathname.startsWith('/api/mapping')){await mappingApi(req,res,url,port);return;}
     if(url.pathname==='/api/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({service:'slam_lig_web_viewer',dataReady:await dataReady()}));return;}
     if(url.pathname==='/api/view-state'){

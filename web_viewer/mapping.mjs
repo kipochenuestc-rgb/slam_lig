@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readFile, readdir, stat, writeFile, link, unlink} from 'node:fs/promises';
+import {readFile, readdir, stat, writeFile, link, unlink, mkdir} from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {spawn, execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -27,7 +27,8 @@ async function isFile(file) {
 }
 
 async function browse(folder) {
-  const dir = path.resolve(folder || path.dirname(project));
+  const dir = path.resolve(folder || path.join(project,'bags'));
+  if (!folder) await mkdir(dir,{recursive:true});
   const entries = await readdir(dir, {withFileTypes:true});
   const bag = await isFile(path.join(dir,'metadata.yaml'));
   const folders = bag ? [] : entries.filter(e => e.isDirectory() && !e.name.startsWith('.'))
@@ -157,7 +158,7 @@ export async function mappingApi(req,res,url,port) {
         const result = await promisify(execFile)(windows ? 'wsl.exe' : 'python3',
           windows ? ['-d','Ubuntu-24.04','--exec','python3',...args] : args,
           {windowsHide:true,timeout:600000});
-        return reply(201,{dir:path.join(runDir,'exports',name),...JSON.parse(result.stdout)});
+        return reply(201,{dir:path.join(project,'maps',name),...JSON.parse(result.stdout)});
       } catch(error) {
         return reply(400,{error:error.stderr?.trim() || error.message});
       } finally { saving = false; }

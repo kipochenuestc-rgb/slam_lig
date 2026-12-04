@@ -11,7 +11,8 @@ def process_info(pid):
         if fields[0]=='Z':return None
         command=[os.fsdecode(x) for x in (proc/'cmdline').read_bytes().split(b'\0') if x]
         environment=dict(os.fsdecode(x).split('=',1) for x in (proc/'environ').read_bytes().split(b'\0') if b'=' in x)
-        return {'pid':int(pid),'ppid':int(fields[1]),'start_ticks':fields[19],'command':command,'run':environment.get('SLAM_RUN_DIR')}
+        return {'pid':int(pid),'ppid':int(fields[1]),'start_ticks':fields[19],'command':command,'run':environment.get('SLAM_RUN_DIR'),
+                'app_root':environment.get('SLAM_APP_ROOT'),'localization_profile':environment.get('FASTRTPS_DEFAULT_PROFILES_FILE')}
     except (FileNotFoundError,ProcessLookupError,PermissionError,ValueError):return None
 
 def all_processes():

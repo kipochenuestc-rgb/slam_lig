@@ -6,6 +6,22 @@
 
 ## Windows 使用
 
+### 自动检查和安装 ADToolBox
+
+在 Windows x64 上获取完整 Git 工作副本后，从项目根目录打开 PowerShell。现有 Windows 建图入口使用 `D:\slam\slam_lig`。先执行环境检查：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -CheckOnly
+```
+
+检查会启动已安装的 Ubuntu-24.04 以检查 ROS 环境。退出码 0 表示检查通过，1 表示有缺项或检查失败。正式安装也会先执行检查：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+脚本通过 winget 补装 Windows 依赖、初始化定位子模块、安装桌面 Python 依赖，再在 Ubuntu 24.04 中安装 ROS 2 Jazzy 依赖并编译建图和定位节点。首次安装 WSL 时按系统提示完成授权、重启和 Ubuntu 用户初始化，再运行同一命令。Ubuntu 安装系统包时可能要求输入 sudo 密码。完成后双击 `start_desktop.cmd`。原始 bag 和 `runs` 下的既有地图需要单独复制。
+
 - 首次或修改 C++ 后：双击 `build.cmd`。
 - 模式选择：双击 `start_mapping.cmd`，选择 1 实时建图、2 只录制数据、3 离线建图。离线模式可输入 Windows 或 WSL 的 bag 文件夹路径，回车使用配置的默认数据。
 - `start_live_mapping.cmd` 可直接进入实时建图。先启动传感器驱动，使用相同 ROS domain 50；本工程不会启动厂家的硬件驱动。

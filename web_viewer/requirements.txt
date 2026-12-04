@@ -6,3 +6,6 @@ numpy>=1.26,<3
 pyproj>=3.6,<4
 PyYAML>=6,<7
 rosbags>=0.11,<0.12
+
+pywinpty>=3,<4; sys_platform == "win32"
+websockets>=14,<17

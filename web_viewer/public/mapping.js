@@ -142,7 +142,7 @@ el('export-form').onsubmit=async event=>{
 };
 async function initialize() {
   let dir='';
-  try {const job=await api('/api/mapping'); show(job); dir=job.bag || '';} catch {}
+  try {const job=await api('/api/mapping'); show(job); if (job.state==='running') dir=job.bag || '';} catch {}
   if (!version) browse(dir);
   poll();
 }

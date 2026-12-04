@@ -1,5 +1,8 @@
 from pathlib import Path
 import argparse
+import ipaddress
+import re
+from urllib.parse import urlencode
 import ctypes
 from ctypes import wintypes
 import os
@@ -11,6 +14,7 @@ import time
 
 import uvicorn
 from studio_api import app
+from desktop_lifecycle import CloseController, stop_tasks
 
 
 def apply_windows_window_icon(icon_path):
@@ -83,7 +87,10 @@ def main():
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, use_colors=False))
         print(url, flush=True)
         if args.web:
-            server.run(sockets=[sock])
+            try:
+                server.run(sockets=[sock])
+            finally:
+                stop_tasks()
             return
         import webview
         thread = threading.Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)
@@ -94,21 +101,46 @@ def main():
             if not server.started:
                 raise RuntimeError("FastAPI 服务启动失败")
             class MapPicker:
+                def open_terminal_window(self, host, username, profile_login):
+                    host = str(ipaddress.IPv4Address(host))
+                    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}", username):
+                        raise ValueError("SSH 用户名无效")
+                    params = dict(host=host, username=username)
+                    if profile_login is True:
+                        params["auth"] = "profile"
+                    webview.create_window(
+                        f"SSH · {username}@{host}", url + "vehicle-ssh.html?" + urlencode(params),
+                        width=960, height=600, min_size=(420, 240), on_top=True,
+                    )
+                    return True
+
                 def open_vector_editor(self):
                     return webbrowser.open("https://tools.tier4.jp/vector_map_builder_ll2/", new=2)
 
-                def choose_directory(self):
-                    folders = window.create_file_dialog(webview.FileDialog.FOLDER)
+                def choose_directory(self, kind='bags'):
+                    directory = Path(__file__).resolve().parent.parent / ('maps' if kind == 'maps' else 'bags')
+                    directory.mkdir(exist_ok=True)
+                    folders = window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(directory))
                     return folders[0] if folders else None
 
             icon_path = Path(__file__).resolve().parent / "public" / "toolbox.ico"
             window = webview.create_window("ADToolBox", url, js_api=MapPicker(), width=1380, height=900, min_size=(800,600))
+            def close_children():
+                for child in list(webview.windows):
+                    if child is not window:
+                        child.destroy()
+            close_controller = CloseController(window, close_children=close_children)
+            window.events.closing += close_controller.closing
             if sys.platform == "win32":
                 window.events.shown += lambda: apply_windows_window_icon(icon_path)
             webview.start(icon=str(icon_path))
         finally:
-            server.should_exit = True
-            thread.join(5)
+            try:
+                if 'close_controller' not in locals() or not close_controller.finished:
+                    stop_tasks()
+            finally:
+                server.should_exit = True
+                thread.join(5)
 
 
 if __name__ == "__main__":

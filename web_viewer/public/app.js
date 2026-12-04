@@ -1,3 +1,4 @@
+import {createPriorEditor} from '/localization_prior_map.js';
 const $ = id => document.getElementById(id);
 const canvas = $('cloud-canvas'), ctx = canvas.getContext('2d');
 const stage = $('map-stage'), raster = document.createElement('canvas');
@@ -6,6 +7,8 @@ const controls = ['cloud-toggle', 'path-toggle', 'gnss-toggle', 'opacity', 'poin
 // The localization marker is separate from the cloud raster so scrubbing never repaints the cloud.
 let liveXYZ = null, liveDot = null, satelliteDot = null;
 let trail = [], trailCanvas, satelliteLines = [];
+let liveScan = null;
+let priorEditor = null;
 if (new URLSearchParams(location.search).has('localization')) {
   document.body.classList.add('localization-map');
   $('path-toggle').checked = false;
@@ -17,24 +20,35 @@ if (new URLSearchParams(location.search).has('localization')) {
   trailCanvas.className = 'localization-trail';
   canvas.after(trailCanvas);
   stage.appendChild(liveDot);
+  priorEditor=createPriorEditor({stage,fromScreen:priorFromScreen,toScreen:priorToScreen,height:priorHeight,
+    onChange:(prior,complete)=>parent.postMessage({type:'localization-prior-selected',prior,complete},location.origin),
+    onCancel:()=>parent.postMessage({type:'localization-prior-cancel'},location.origin),
+    onWheel:(event,x,y)=>zoom(event.deltaY<0?1.15:1/1.15,x,y)});
   window.addEventListener('message', e => {
-    if (e.origin !== location.origin || e.source !== parent || e.data?.type !== 'localization-position') return;
+    if (e.origin !== location.origin || e.source !== parent) return;
+    if (e.data?.type==='localization-prior') {priorEditor.setState(e.data);return;}
+    if (e.data?.type !== 'localization-position') return;
     liveXYZ = e.data.xyz;
     trail = e.data.trail || [];
+    liveScan = e.data.scan || null;
     updatePosition();
   });
   parent.postMessage({type:'localization-ready'}, location.origin);
 }
 function updatePosition() {
   if (!liveDot) return;
-  trailCanvas.hidden = state.mode !== 'local';
+  priorEditor?.render();
+  trailCanvas.hidden = false;
   if (!trailCanvas.hidden) {
     trailCanvas.width = canvas.width;
     trailCanvas.height = canvas.height;
     const context = trailCanvas.getContext('2d');
     const scale = window.devicePixelRatio || 1;
     context.setTransform(scale,0,0,scale,0,0);
-    for (const segment of trail) pathOn(context, segment, worldToScreen, '#cb381e');
+    if (state.mode === 'local') {
+      for (const segment of trail) pathOn(context, segment, worldToScreen, '#157bcc', false, 4);
+      drawScan(context, worldToScreen);
+    }
   }
   liveDot.hidden = !liveXYZ || !state.meta || state.mode !== 'local';
   if (!liveDot.hidden) {
@@ -48,11 +62,15 @@ function updatePosition() {
   const sw = state.bounds.getSouthWest(), ne = state.bounds.getNorthEast();
   const coordinate = ([x,y]) => [sw.lng+(ne.lng-sw.lng)*(x-west)/(east-west),
       sw.lat+(ne.lat-sw.lat)*(y-south)/(north-south)];
+  drawScan(trailCanvas.getContext('2d'), (x,y) => {
+    const pixel = state.map.lngLatToContainer(coordinate([x,y]));
+    return [pixel.x,pixel.y];
+  });
   const segments = trail.filter(segment => segment.length > 1);
   while (satelliteLines.length > segments.length) state.map.remove(satelliteLines.pop());
   segments.forEach((segment, i) => {
     const path = segment.map(coordinate);
-    if (!satelliteLines[i]) satelliteLines[i] = new AMap.Polyline({map:state.map,path,strokeColor:'#cb381e',strokeWeight:3,zIndex:190});
+    if (!satelliteLines[i]) satelliteLines[i] = new AMap.Polyline({map:state.map,path,strokeColor:'#157bcc',strokeWeight:4,zIndex:190});
     else { satelliteLines[i].setPath(path); satelliteLines[i].show(); }
   });
   if (!liveXYZ) { satelliteDot?.hide(); return; }
@@ -60,6 +78,49 @@ function updatePosition() {
   if (!satelliteDot) satelliteDot = new AMap.CircleMarker({map:state.map,center:[lng,lat],radius:7,
       fillColor:'#e34c32',fillOpacity:1,strokeColor:'#fff',strokeWeight:2,zIndex:200});
   satelliteDot.setCenter([lng,lat]); satelliteDot.show();
+}
+// 卫星底图和本地点云复用同一套 ENU 与屏幕坐标换算。
+function priorToScreen(x,y) {
+  if (state.mode!=='amap' || !state.map || !state.bounds) return worldToScreen(x,y);
+  const [west,south,east,north]=state.meta.boundsENU;
+  const sw=state.bounds.getSouthWest(),ne=state.bounds.getNorthEast();
+  const pixel=state.map.lngLatToContainer([sw.lng+(ne.lng-sw.lng)*(x-west)/(east-west),
+    sw.lat+(ne.lat-sw.lat)*(y-south)/(north-south)]);
+  return [pixel.x,pixel.y];
+}
+function priorFromScreen(x,y) {
+  if (!state.meta) return null;
+  if (state.mode!=='amap' || !state.map || !state.bounds) return screenToWorld(x,y);
+  const coordinate=state.map.containerToLngLat([x,y]);
+  const [west,south,east,north]=state.meta.boundsENU;
+  const sw=state.bounds.getSouthWest(),ne=state.bounds.getNorthEast();
+  return [west+(coordinate.lng-sw.lng)/(ne.lng-sw.lng)*(east-west),
+    south+(coordinate.lat-sw.lat)/(ne.lat-sw.lat)*(north-south)];
+}
+function priorHeight(e,n) {
+  if (liveXYZ && Math.hypot(liveXYZ[0]-e,liveXYZ[1]-n)<30) {
+    return {z:liveXYZ[2],source:'当前融合位姿'};
+  }
+  const heights=[];
+  let nearest=Infinity, fallback=state.meta?.zRange?.[0] || 0;
+  for (let i=0;i<(state.points?.length || 0);i+=4) {
+    const distance=Math.hypot(state.points[i]-e,state.points[i+1]-n);
+    if (distance<nearest) {nearest=distance;fallback=state.points[i+2];}
+    if (distance<3) heights.push(state.points[i+2]);
+  }
+  heights.sort((a,b)=>a-b);
+  return {z:(heights.length?heights[Math.floor(heights.length*.15)]:fallback)+.14,
+    source:'邻近点云估计，可调整高程'};
+}
+function drawScan(context, project) {
+  if (!liveScan?.points?.length) return;
+  context.fillStyle = liveScan.accepted ? '#07866d' : '#ed7613';
+  context.globalAlpha = .9;
+  for (const point of liveScan.points) {
+    const [x,y] = project(point[0],point[1]);
+    if (x >= 0 && y >= 0 && x <= state.width && y <= state.height) context.fillRect(x-1.5,y-1.5,3,3);
+  }
+  context.globalAlpha = 1;
 }
 function reportView(status, details={}) { fetch('/api/view-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,...details})}).catch(()=>{}); }
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('visible'), 3800); }
@@ -73,8 +134,8 @@ function drawGrid() {
   for (let x = ((sx % spacing) + spacing) % spacing; x < state.width; x += spacing) { ctx.moveTo(x,0); ctx.lineTo(x,state.height); }
   for (let y = ((sy % spacing) + spacing) % spacing; y < state.height; y += spacing) { ctx.moveTo(0,y); ctx.lineTo(state.width,y); } ctx.stroke();
 }
-function pathOn(context, rows, project, lineColor, dashed = false) {
-  if (!rows?.length) return; context.globalAlpha = 1; context.strokeStyle = lineColor; context.lineWidth = 2; context.lineJoin = 'round'; context.setLineDash(dashed ? [5, 4] : []); context.beginPath();
+function pathOn(context, rows, project, lineColor, dashed = false, width = 2) {
+  if (!rows?.length) return; context.globalAlpha = 1; context.strokeStyle = lineColor; context.lineWidth = width; context.lineJoin = 'round'; context.setLineDash(dashed ? [5, 4] : []); context.beginPath();
   rows.forEach((row,i) => { const [x,y] = project(row[0], row[1]); if(i) context.lineTo(x,y); else context.moveTo(x,y); }); context.stroke(); context.setLineDash([]);
 }
 function paint(context, project, size) {
@@ -133,6 +194,7 @@ async function connectMap(key,code,serviceHost){
     if(!serviceHost){sessionStorage.setItem('atlas-amap-key',key);sessionStorage.setItem('atlas-amap-code',code);}
     state.bounds=new AMap.Bounds(loc[0],loc[1]);$('amap').style.display='block';state.map=new AMap.Map('amap',{viewMode:'2D',zoom:18,center:state.bounds.getCenter(),layers:[new AMap.TileLayer.Satellite(),new AMap.TileLayer.RoadNet()],showLabel:true});
     state.map.on('complete',()=>reportView('satellite-map-complete',{pointCount:state.meta.pointCount,gnssFactors:state.meta.gnssFactors,datasetId:state.meta.datasetId}));
+    if (liveDot) for (const event of ['mapmove','zoomchange','resize']) state.map.on(event, updatePosition);
     renderRaster();state.layer=new AMap.CanvasLayer({canvas:raster,bounds:state.bounds,zooms:[3,22],opacity:1,zIndex:120});state.map.add(state.layer);mode('amap');fit();$('connect-dialog').close();toast('高德卫星影像已连接，点云已叠加');reportView('satellite-overlay-ready');
   }catch(error){$('map-error').textContent=error.message;mode('local');toast(error.message);reportView('map-error',{message:error.message});}finally{btn.disabled=false;btn.textContent='连接高德卫星地图 →';}
 }

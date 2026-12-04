@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>实车 SSH 终端</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<style>
+  :root { color-scheme: dark; background: #121820; }
+  html, body { height: 100%; margin: 0; }
+  body { box-sizing: border-box; padding: 12px clamp(8px, 1.5vw, 20px); }
+  #terminal { height: 100%; }
+  .xterm-viewport { scrollbar-color: #475768 #121820; }
+</style>
+<div id="terminal"></div>
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/vehicle-ssh.js"></script>
+</html>

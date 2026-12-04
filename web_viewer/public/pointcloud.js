@@ -1,8 +1,11 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {PCDLoader} from './vendor/PCDLoader.js';
+import {createVehicleFrame, disposeVehicleFrame} from './localization_frame.js';
+import {createLocalizationTrail} from './localization_trail.js';
 
 const el = id => document.getElementById(id);
+const localization = new URLSearchParams(location.search).get('localization') === '1';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ebed);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.02, 10000);
@@ -10,12 +13,76 @@ camera.up.set(0, 0, 1);
 const center = new THREE.Vector3();
 let renderer, controls, cloud, grid;
 let radius = 10, generation = 0;
+let scanCloud = null, trajectory = null, vehicle = null;
+const liveGroup = new THREE.Group();
+scene.add(liveGroup);
+
+// 定位扫描和 atlas 地图统一使用导出地图的 ENU XYZ（米）。
+function updateLocalization(data) {
+    for (const object of [scanCloud, trajectory, vehicle]) {
+        if (!object) continue;
+        liveGroup.remove(object);
+        if (object===vehicle) disposeVehicleFrame(object);
+        else {object.geometry.dispose();object.material.dispose();}
+    }
+    scanCloud = trajectory = vehicle = null;
+    if (data.scan?.points?.length) {
+        const xyz = data.scan.points.filter(p=>p.length===3 && p.every(Number.isFinite)).flat();
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz,3));
+        scanCloud = new THREE.Points(geometry, new THREE.PointsMaterial({
+            color:data.scan.accepted ? 0x16a46a : 0xf48116, size:4, sizeAttenuation:false}));
+        liveGroup.add(scanCloud);
+    }
+    const segments = [];
+    for (const line of data.trail || []) {
+        for (let i=1;i<line.length;i++) segments.push(...line[i-1],...line[i]);
+    }
+    if (segments.length) {
+        trajectory = createLocalizationTrail(segments);
+        liveGroup.add(trajectory);
+    }
+    if (data.xyz?.length===3 && data.xyz.every(Number.isFinite)) {
+        vehicle = createVehicleFrame();
+        if (data.quaternion?.length===4 && data.quaternion.every(Number.isFinite) &&
+                Math.hypot(...data.quaternion)>0) vehicle.quaternion.fromArray(data.quaternion).normalize();
+        vehicle.position.fromArray(data.xyz);liveGroup.add(vehicle);
+    }
+    if (renderer && controls) draw();
+}
+
+if (localization) {
+    document.querySelector('.file-button').hidden = true;
+    el('source-frame').textContent = '车辆轴：X 红 / Y 绿 / Z 蓝 · 扫描：绿通过 / 橙拒绝';
+    const focus = document.createElement('button');
+    focus.textContent='聚焦扫描';
+    focus.onclick=()=>{
+        if (!scanCloud) return;
+        scanCloud.geometry.computeBoundingSphere();
+        const sphere=scanCloud.geometry.boundingSphere;
+        const direction=camera.position.clone().sub(controls.target).normalize();
+        controls.target.copy(sphere.center);
+        camera.position.copy(sphere.center).addScaledVector(direction,Math.max(10,sphere.radius*2.8));
+        controls.update();draw();
+    };
+    el('reset-view').before(focus);
+    window.addEventListener('message',event=>{
+        if(event.origin===location.origin && event.source===parent && event.data?.type==='localization-position')
+            updateLocalization(event.data);
+    });
+}
 
 // 标尺位于相机焦点深度，每米的像素数随透视缩放实时更新。
 function draw() {
     const distance = camera.position.distanceTo(controls.target);
     const pixels = el('scene').clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distance);
     el('scale-line').style.width = pixels + 'px';
+    trajectory?.material.uniforms.viewport.value.set(Math.max(1,el('scene').clientWidth),Math.max(1,el('scene').clientHeight));
+    if (vehicle) {
+        const depth=vehicle.position.clone().applyMatrix4(camera.matrixWorldInverse);
+        const metresPerPixel=2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.max(camera.near,-depth.z)/Math.max(1,el('scene').clientHeight);
+        vehicle.scale.setScalar(Math.max(.001,85*metresPerPixel));
+    }
     renderer.render(scene, camera);
 }
 
@@ -83,7 +150,8 @@ async function load(file) {
         } else {
             const dataset = new URLSearchParams(location.search).get('dataset');
             if (!dataset) throw Error('请选择地图或打开 PCD 文件');
-            const response = await fetch('/api/datasets/' + encodeURIComponent(dataset) + '/pointcloud');
+            const root='/atlas/'+encodeURIComponent(dataset)+'/data/';
+            const response = await fetch(localization ? root+'points.bin' : '/api/datasets/' + encodeURIComponent(dataset) + '/pointcloud');
             if (!response.ok) throw Error('地图点云读取失败');
             const raw = new Float32Array(await response.arrayBuffer());
             if (token !== generation) return;
@@ -99,6 +167,7 @@ async function load(file) {
             label = '地图点云';
         }
         display(points, label, total);
+        if (localization) parent.postMessage({type:'localization-ready'},location.origin);
     } catch (error) {
         if (generation === token) el('loading').textContent = error.message;
     }

@@ -99,7 +99,7 @@ def main():
     if (not re.fullmatch(r'[\w -]{1,64}',args.name) or args.name != args.name.strip()
             or re.fullmatch(r'(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])',args.name)):
         raise ValueError('地图名称限 1–64 个文字、数字、空格、下划线或短横线')
-    base = run/'exports'
+    base = ROOT/'maps'
     base.mkdir(exist_ok=True)
     dest = base/args.name
     if dest.exists():
@@ -120,6 +120,8 @@ def main():
             export_points(source,output,alignment)
         else:
             shutil.copyfile(source,output/'pointcloud_map.pcd')
+        (output/'localization_source.json').write_text(
+            json.dumps({'run':run.name}), encoding='utf-8')
         os.rename(output,dest)
     print(json.dumps({'files':sorted(p.name for p in dest.iterdir())}))
 

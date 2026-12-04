@@ -85,6 +85,21 @@ body .text-button{padding:5px 9px}
 .studio-content .map-picker label { flex:1 1 220px }
 .studio-content .map-picker select { flex:1; width:auto; margin:0; padding:6px }
 .studio-content .map-picker button { width:auto; height:34px; padding:5px 12px }
+.studio-content { flex:1 }
+.vehicle-session { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--work) }
+.vehicle-panel { padding:18px 22px; background:var(--panel); border-bottom:1px solid var(--edge) }
+.vehicle-panel h1 { margin:0; font-size:21px }
+.vehicle-panel p { margin:7px 0 0; color:var(--muted) }
+.vehicle-controls { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-top:16px }
+.vehicle-controls label { display:grid; gap:5px; color:var(--muted); font-size:13px }
+.vehicle-controls input,.vehicle-controls select { min-width:180px; height:36px; padding:6px 9px; border:1px solid var(--edge); border-radius:3px }
+.vehicle-wifi { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-top:14px; padding:12px; background:var(--inset) }
+.vehicle-wifi label { display:grid; gap:5px; color:var(--muted); font-size:13px }
+.vehicle-wifi input { min-width:180px; height:36px; padding:6px 9px; border:1px solid var(--edge); border-radius:3px }
+.vehicle-hint { font-size:13px }
+.vehicle-state { font-size:13px; color:var(--accent-ink)!important }
+.vehicle-web { flex:1; width:100%; min-height:300px; border:0; background:var(--panel) }
+@media(max-width:620px) { .vehicle-controls,.vehicle-wifi { align-items:stretch; flex-direction:column } .vehicle-controls label,.vehicle-controls input,.vehicle-controls select,.vehicle-wifi label,.vehicle-wifi input { width:100% } }
 @media(max-width:640px){
  #studio { grid-template-columns:110px minmax(0,1fr) }
  #studio>.bar { padding:12px 5px }
@@ -92,3 +107,7 @@ body .text-button{padding:5px 9px}
  #studio .brand img { width:16px;height:16px }
  #studio .bar nav>* { padding:5px;font-size:12px }
 }
+
+.vehicle-status {display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px;padding:10px 22px;background:var(--inset);border-bottom:1px solid var(--edge);font-size:13px}
+.vehicle-status b {margin-right:6px}
+.terminal-actions {display:flex;gap:8px;margin-left:auto}

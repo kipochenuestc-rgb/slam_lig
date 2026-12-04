@@ -20,4 +20,8 @@ log/
 data/
 maps/
 recordings/
+bags/
+.vscode/
 /web_viewer/node_modules/
+
+/web_viewer/config/vehicle.local.json

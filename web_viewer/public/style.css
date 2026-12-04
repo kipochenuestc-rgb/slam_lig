@@ -52,4 +52,6 @@ body.localization-map{display:block;height:100vh;min-height:0;overflow:hidden}
 .localization-map .map-card{height:100%;margin:0;display:flex;flex-direction:column}
 .localization-map #map-stage{flex:1;min-height:0;height:auto}
 .localization-dot{position:absolute;z-index:6;width:15px;height:15px;border-radius:50%;background:#e34c32;border:2px solid white;transform:translate(-50%,-50%);pointer-events:none}
-.localization-trail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.localization-trail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.localization-prior{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;touch-action:none}
+.localization-map .map-controls{z-index:8}

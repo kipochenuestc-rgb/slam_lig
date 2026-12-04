@@ -20,8 +20,38 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
 <a-button type="text" @click="goAtlas(false)" :aria-pressed="page==='atlas'"><environment-outlined></environment-outlined> 高德投影</a-button>
 <a-button type="text" @click="goPointcloud" :aria-pressed="page==='pointcloud'"><dot-chart-outlined></dot-chart-outlined> 点云视图</a-button>
 <a-button type="text" @click="page='localization'; notice=''; localizationOpened=true" :aria-pressed="page==='localization'"><aim-outlined></aim-outlined> 定位</a-button>
+<a-button type="text" @click="openVehiclePage" :aria-pressed="page==='vehicle'">域控连接</a-button>
 <a href="https://tools.tier4.jp/vector_map_builder_ll2/" @click="openVectorEditor"><export-outlined></export-outlined> 矢量地图编辑</a></nav></header>
 <main class="studio-content">
+<section v-show="page==='vehicle'" class="vehicle-session">
+  <div class="vehicle-panel">
+    <div><h1>实车会话</h1><p>车辆 Wi-Fi <strong>{{vehicleSsid}}</strong> · 域控 <strong>{{vehicleHost}}</strong></p></div>
+    <div class="vehicle-controls" :inert="vehicleProfileLoading">
+      <label>导入实车配置 <input type="file" accept=".json,application/json" @change="importVehicleProfile"></label>
+      <label>域控 IP <input v-model.trim="vehicleHost" required inputmode="decimal" autocomplete="off"></label>
+      <label>连接方式 <select v-model="vehicleMode"><option value="ssh">SSH 终端</option><option value="web">Web 登录</option></select></label>
+      <label v-if="vehicleMode==='ssh'">SSH 用户名 <input v-model.trim="vehicleUser" required maxlength="64" autocomplete="username"></label>
+      <label v-if="vehicleMode==='web'">网页协议 <select v-model="vehicleScheme"><option value="https">HTTPS</option><option value="http">HTTP</option></select></label>
+      <a-button type="primary" @click="startVehicleSession">进入实车会话</a-button>
+      <a-button @click="wifiControlsVisible = !wifiControlsVisible">车辆 Wi-Fi</a-button>
+    </div>
+    <form v-if="wifiControlsVisible" class="vehicle-wifi" @submit.prevent="connectVehicleWifi">
+      <label>SSID <input v-model.trim="vehicleSsid" required maxlength="32" autocomplete="off"></label>
+      <label>Wi-Fi 密码 <input v-model="wifiPassword" :required="vehicleSsid !== '@SSID-86F8'" :placeholder="vehicleSsid === '@SSID-86F8' ? '留空使用本机默认密码' : ''" type="password" autocomplete="current-password"></label>
+      <a-button type="primary" html-type="submit" :loading="wifiConnecting">连接局域网</a-button>
+    </form>
+  </div>
+  <aside class="vehicle-status" role="status" aria-label="实车状态">
+    <span><b>局域网</b> {{networkStatus}}</span>
+    <span><b>会话</b> {{vehicleSessionStatus}}</span>
+    <div v-if="sshUrl" class="terminal-actions">
+      <button @click="openTerminalWindow">新开终端</button>
+      <button @click="sshUrl=''; vehicleSessionStatus='已断开'">断开 SSH</button>
+    </div>
+  </aside>
+  <iframe v-if="sshUrl" :key="sshUrl" ref="ssh" class="vehicle-web" :src="sshUrl" title="交互式 SSH 终端"></iframe>
+  <iframe v-if="vehicleUrl" class="vehicle-web" :src="vehicleUrl" sandbox="allow-forms allow-scripts allow-same-origin" title="实车 Web 登录"></iframe>
+</section>
 <div v-if="page==='atlas' || page==='pointcloud'" class="map-picker"><label>选择地图<select v-model="selected"><option v-for="item in datasets" :value="item.id" :key="item.id">{{item.label}}</option></select></label><button class="load-map" @click="loadSelected" :disabled="!selected || loaded===selected">载入地图</button><button v-if="page==='atlas'" @click="browseMap">打开地图文件夹…</button><span v-if="loaded && page==='atlas'">显示中：{{labelFor(loaded)}}</span></div>
 <div v-if="page==='atlas' && showDirectoryInput" class="directory-picker"><label for="map-directory">地图目录</label><input id="map-directory" v-model="folderPath" @keydown.enter.prevent="importMapFolder()" placeholder="D:\maps\autoware_map"><button @click="importMapFolder()">导入并载入</button><button class="cancel" @click="cancelDirectoryInput()">取消</button><small>选择包含 pointcloud_map.pcd 和 map_projector_info.yaml 的 Autoware 地图文件夹。</small></div>
 <p v-if="notice" role="status" class="notice">{{notice}}</p>

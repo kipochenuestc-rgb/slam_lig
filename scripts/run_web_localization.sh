@@ -7,6 +7,7 @@ start=$4
 duration=$5
 shift 5
 root=$(cd "$(dirname "$0")/.." && pwd)
+export SLAM_APP_ROOT="$root"
 ws=${ADTOOLBOX_NDT_WS:-$HOME/adtoolbox_ndt_ws}
 bin="$ws/install/ndt_localization/lib/ndt_localization"
 [[ -x "$bin/localization_frontend" ]] || { echo "请先执行 bash scripts/build_localization.sh"; exit 1; }
@@ -37,8 +38,8 @@ trap 'exit 130' INT TERM
 ros=(--ros-args -p use_sim_time:=true)
 launch tf "$(ros2 pkg prefix tf2_ros)/lib/tf2_ros/static_transform_publisher" --frame-id map --child-frame-id localization_odom
 launch frontend "$bin/localization_frontend" "${ros[@]}" --params-file "$out/frontend.yaml" -r "/imu/data:=$imu" -r "/gnss/fix_fixed:=$gnss"
-launch ekf "$(ros2 pkg prefix robot_localization)/lib/robot_localization/ekf_node" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_ekf.yaml" -r odometry/filtered:=/localization/ekf
-launch ndt "$bin/ndt_localizer" "${ros[@]}" -p "map_file:=$run/map/SurfMap.pcd" -p "pose_file:=$run/map/transformations.pcd" -p "trajectory_file:=$run/trajectory.csv"
+launch ekf "$(ros2 pkg prefix robot_localization)/lib/robot_localization/ekf_node" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_ekf.yaml" -p disabled_at_startup:=true -p odom0:=/localization/ndt_fusion -r odometry/filtered:=/localization/ekf -r set_pose:=/localization/reset_pose -r toggle:=/localization/toggle_filter -r enable:=/localization/enable_filter
+launch ndt "$bin/ndt_localizer" "${ros[@]}" --params-file "$root/third_party/localization/config/ndt_initial_search.yaml" --params-file "$out/ndt.yaml" -p "map_file:=$run/map/SurfMap.pcd"
 launch recorder python3 "$root/scripts/localization_record.py" record "$out" "$bag" "$run"
 check_nodes() {
     for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null || { echo "定位节点退出，请查看 $out 中的日志"; exit 1; }; done

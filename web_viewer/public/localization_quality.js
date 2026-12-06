@@ -3,6 +3,7 @@ const labels = {loading:'启动中',ready:'待播放',waiting_scan:'等待扫描
     waiting_fusion:'等待融合位姿',tracking:'定位正常',degraded:'定位质量下降',lost:'定位丢失',
     failed:'任务失败',done:'回放完成',stopped:'已停止'};
 const reasons = {fitness_limit:'拟合误差超限',low_inlier_fraction:'内点比例不足',
+    waiting_current_prior:'等待当前扫描时刻的 GNSS 先验，未使用旧起点搜索',
     awaiting_confirmation:'候选尚未通过连续扫描确认',
     fusion_uncertainty:'融合水平不确定度超过 2 m',no_recent_accepted_pose:'超过 2 秒没有有效配准约束',
     translation_x_limit:'X 修正超限',translation_y_limit:'Y 修正超限',translation_z_limit:'Z 修正超限',

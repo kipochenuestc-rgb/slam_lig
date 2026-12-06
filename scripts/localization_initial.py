@@ -93,5 +93,6 @@ def prepare_initial(settings, geometry, bag):
     if radius is None:
         radius = search[f'initial_search_{quality}_radius_m']
     params = dict(initial_pose=initial_pose(settings, geometry, bag, fix),
+                  initial_search_require_current_prior=settings.get('initial_position') is None,
                   initial_search_position_radius_m=float(radius))
     return params, dict(quality=quality, radius_m=radius, gnss=fix)

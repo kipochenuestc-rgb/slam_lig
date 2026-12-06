@@ -27,10 +27,12 @@ class LocalizationInputTests(unittest.TestCase):
                 with patch('localization_initial.first_fix', return_value=fix):
                     params, info = prepare_initial(settings, {}, Path('/bag'))
                 self.assertEqual(info['quality'], expected)
+                self.assertTrue(params['initial_search_require_current_prior'])
                 self.assertEqual(params['initial_search_position_radius_m'], 1.5 if expected == 'fixed' else 8.)
             params, info = prepare_initial({**settings, 'initial_position': [1, 2, 3],
                                             'search_radius_m': 5}, {}, Path('/bag'))
             self.assertEqual(info['quality'], 'manual')
+            self.assertFalse(params['initial_search_require_current_prior'])
             self.assertEqual(params['initial_search_position_radius_m'], 5.)
 
     def test_relocalize_uses_current_clock_and_explicit_prior(self):

@@ -1,7 +1,7 @@
 const openLocalization = new URLSearchParams(location.search).get('tab') === 'localization';
 import {createApp} from 'vue';
 import Button from 'ant-design-vue/es/button';
-import { RadarChartOutlined, EnvironmentOutlined, DotChartOutlined, AimOutlined, ExportOutlined } from '@ant-design/icons-vue';
+import { RadarChartOutlined, EnvironmentOutlined, DotChartOutlined, AimOutlined, CarOutlined, ApiOutlined, ExportOutlined } from '@ant-design/icons-vue';
 createApp({
   data: () => ({page:openLocalization ? 'localization' : 'mapping', localizationOpened:openLocalization, pointcloudOpened:false, atlasOpened:false, selected:'', loaded:'', datasets:[], notice:'', showDirectoryInput:false, folderPath:'', vehicleHost:'192.168.10.5', vehicleMode:'ssh', vehicleUser:'root', vehicleScheme:'https', vehicleUrl:'', sshUrl:'', sshSerial:0, vehicleOpened:false, vehicleProfileLoading:false, spaceLogin:null, networkStatus:'尚未检查', vehicleSessionStatus:'未启动', vehicleSsid:'@SSID-86F8', wifiPassword:'', wifiControlsVisible:false, wifiConnecting:false}),
   mounted() {
@@ -230,4 +230,5 @@ createApp({
   }
 }).component('AButton',Button).component('RadarChartOutlined',RadarChartOutlined)
   .component('EnvironmentOutlined',EnvironmentOutlined).component('DotChartOutlined',DotChartOutlined)
+  .component('CarOutlined',CarOutlined).component('ApiOutlined',ApiOutlined)
   .component('AimOutlined',AimOutlined).component('ExportOutlined',ExportOutlined).mount('#studio');

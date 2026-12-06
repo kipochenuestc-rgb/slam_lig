@@ -1,0 +1,41 @@
+name: autoware-211-demo
+services:
+  planning-simulator:
+    image: ghcr.io/autowarefoundation/autoware:universe-jazzy-2.1.1
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/dxg:/dev/dxg
+    stdin_open: true
+    tty: true
+    environment:
+      - DISPLAY=${DISPLAY}
+      - HOST_UID=${HOST_UID:-1000}
+      - HOST_GID=${HOST_GID:-1000}
+      - QT_X11_NO_MITSHM=1
+      - GALLIUM_DRIVER=d3d12
+      - MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+      - LD_LIBRARY_PATH=/opt/acados/lib:/usr/lib/wsl/lib
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+      - ./cyclonedds.xml:/home/aw/cyclonedds.xml:ro
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # create_host_path is off: Compose creates a missing source as root, which 'aw' cannot write.
+      - type: bind
+        source: ${SIM_MAP_DIR:-../maps/map_20261128_164837}
+        target: /home/aw/autoware_data/maps/selected
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./ml_models
+        target: /home/aw/autoware_data/ml_models
+        bind:
+          create_host_path: false
+    command:
+      - bash
+      - -c
+      - |
+        exec ros2 launch autoware_launch planning_simulator.launch.xml \
+          map_path:=/home/aw/autoware_data/maps/selected \
+          vehicle_model:=sample_vehicle \
+          sensor_model:=sample_sensor_kit

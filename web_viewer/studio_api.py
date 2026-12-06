@@ -379,7 +379,7 @@ def home():
 async def existing_service(request: Request, route: str):
     # A single worker owns ROS processes for both the web and desktop clients.
     path = request.url.path
-    if path not in {"/api/mapping", "/api/mapping/inputs", "/api/mapping/folders", "/api/health",
+    if path not in {"/api/simulation", "/api/mapping", "/api/mapping/inputs", "/api/mapping/folders", "/api/health",
                     "/api/view-state", "/api/amap-config"} and not path.startswith("/_AMapService/"):
         raise HTTPException(404)
     headers = {}

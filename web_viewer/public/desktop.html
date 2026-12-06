@@ -20,9 +20,11 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
 <a-button type="text" @click="goAtlas(false)" :aria-pressed="page==='atlas'"><environment-outlined></environment-outlined> 高德投影</a-button>
 <a-button type="text" @click="goPointcloud" :aria-pressed="page==='pointcloud'"><dot-chart-outlined></dot-chart-outlined> 点云视图</a-button>
 <a-button type="text" @click="page='localization'; notice=''; localizationOpened=true" :aria-pressed="page==='localization'"><aim-outlined></aim-outlined> 定位</a-button>
-<a-button type="text" @click="openVehiclePage" :aria-pressed="page==='vehicle'">域控连接</a-button>
+<a-button type="text" @click="page='simulation'; notice=''" :aria-pressed="page==='simulation'"><car-outlined aria-hidden="true"></car-outlined> 规划仿真</a-button>
+<a-button type="text" @click="openVehiclePage" :aria-pressed="page==='vehicle'"><api-outlined aria-hidden="true"></api-outlined> 域控连接</a-button>
 <a href="https://tools.tier4.jp/vector_map_builder_ll2/" @click="openVectorEditor"><export-outlined></export-outlined> 矢量地图编辑</a></nav></header>
 <main class="studio-content">
+<simulation-panel v-if="page==='simulation'"></simulation-panel>
 <section v-show="page==='vehicle'" class="vehicle-session">
   <div class="vehicle-panel">
     <div><h1>实车会话</h1><p>车辆 Wi-Fi <strong>{{vehicleSsid}}</strong> · 域控 <strong>{{vehicleHost}}</strong></p></div>
@@ -59,4 +61,4 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
 <iframe v-if="atlasUrl" v-show="page==='atlas'" title="高德点云投影" :src="atlasUrl" @load="wireAtlas"></iframe>
 <iframe v-if="pointcloudUrl" v-show="page==='pointcloud'" title="3D 点云视图" :src="pointcloudUrl"></iframe>
 <iframe v-if="localizationOpened" v-show="page==='localization'" title="定位回放" src="/localization.html"></iframe>
-</main></div><script src="/vendor/studio.bundle.js"></script></body></html>
+</main></div><script src="/vendor/studio.bundle.js"></script><script type="module" src="/simulation.js"></script></body></html>

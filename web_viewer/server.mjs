@@ -1,4 +1,5 @@
 import {mappingApi} from './mapping.mjs';
+import {simulationApi} from './simulation.mjs';
 import http from 'node:http';
 import {readFile,access} from 'node:fs/promises';
 import path from 'node:path';
@@ -37,6 +38,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'application/json'}).end('{"stopping":true}');
       setTimeout(stop,50);return;
     }
+    if(url.pathname==='/api/simulation'){await simulationApi(req,res,url,port);return;}
     if(url.pathname.startsWith('/api/mapping')){await mappingApi(req,res,url,port);return;}
     if(url.pathname==='/api/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({service:'slam_lig_web_viewer',dataReady:await dataReady()}));return;}
     if(url.pathname==='/api/view-state'){

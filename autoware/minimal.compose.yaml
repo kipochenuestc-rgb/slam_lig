@@ -1,0 +1,13 @@
+services:
+  planning-simulator:
+    environment:
+      - ROS_DOMAIN_ID=${MINIMAL_DOMAIN_ID:-77}
+      - MINIMAL_RVIZ=${MINIMAL_RVIZ:-true}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./minimal:/minimal:ro
+      - ${MINIMAL_RUNTIME_DIR:-./runtime}:/minimal_runtime
+    command:
+      - bash
+      - -c
+      - exec ros2 launch /minimal/minimal.launch.py

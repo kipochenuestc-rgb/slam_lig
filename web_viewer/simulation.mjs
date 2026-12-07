@@ -1,11 +1,35 @@
 import {spawn} from 'node:child_process';
-import {readdir, stat} from 'node:fs/promises';
+import {readdir, stat, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const project = fileURLToPath(new URL('../autoware/', import.meta.url));
 const required = ['pointcloud_map.pcd', 'map_projector_info.yaml'];
 let job = {state: 'idle'};
+let commandPending = false;
+
+async function runtimeStatus() {
+  try {
+    const status = JSON.parse(await readFile(path.join(project, 'runtime/status.json'), 'utf8'));
+    return Date.now() / 1000 - status.updated < 4 ? status : null;
+  } catch { return null; }
+}
+
+function command(action, coordinates = []) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('wsl.exe', ['-d','Ubuntu-24.04','--cd',path.resolve(project),'--exec',
+      'docker','compose','-f','compose.yaml','-f','minimal.compose.yaml','exec','-T','-u','aw',
+      'planning-simulator','bash','-c','source /opt/autoware/setup.bash && python3 /minimal/control.py ' +
+      [action, ...coordinates].join(' ')],
+      {windowsHide:true, stdio:['ignore','pipe','pipe']});
+    let output = '';
+    child.stdout.on('data', data => { output = (output + data).slice(-3000); });
+    child.stderr.on('data', data => { output = (output + data).slice(-3000); });
+    const timer = setTimeout(() => { child.kill(); reject(Error('控制请求超时')); }, 18000);
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => { clearTimeout(timer); code === 0 ? resolve(output.trim()) : reject(Error(output.trim() || '控制请求失败')); });
+  });
+}
 
 async function catalog() {
   const maps = [];
@@ -35,10 +59,27 @@ export async function simulationApi(req, res, url, port) {
     res.end(JSON.stringify(value));
   }
   try {
-    if (req.method === 'GET') return reply(200, {maps: await catalog(), job});
+    if (req.method === 'GET') return reply(200, {maps: await catalog(), job, runtime: await runtimeStatus()});
     if (req.method !== 'POST') return reply(405, {error:'请求方式不支持'});
     if (![`http://localhost:${port}`, `http://127.0.0.1:${port}`].includes(req.headers.origin))
       return reply(403, {error:'请从本机工作台启动'});
+    const action = url.searchParams.get('action');
+    if (['drive', 'park', 'initial', 'goal'].includes(action)) {
+      if (['starting', 'stopping'].includes(job.state) || commandPending) return reply(409, {error:'请等待当前操作完成'});
+      if (!await runtimeStatus()) return reply(409, {error:'最小仿真尚未就绪'});
+      const coordinates = [];
+      if (action === 'initial' || action === 'goal') {
+        for (const key of ['x', 'y', 'yaw']) {
+          const value = url.searchParams.get(key);
+          if (value === null || value.trim() === '' || !Number.isFinite(Number(value)) || Math.abs(Number(value)) > 10000000)
+            return reply(400, {error:'请输入有效的位置和朝向'});
+          coordinates.push(Number(value));
+        }
+      }
+      commandPending = true;
+      try { return reply(200, {message: await command(action, coordinates)}); }
+      finally { commandPending = false; }
+    }
     if (url.searchParams.get('action') === 'stop') {
       if (job.state === 'stopping') return reply(202, {job});
       const current = {state:'stopping', map:job.map, log:'正在关闭仿真…\n'};
@@ -52,14 +93,16 @@ export async function simulationApi(req, res, url, port) {
       stop.on('close', code => { current.state = code === 0 ? 'stopped' : 'failed'; });
       return reply(202, {job:current});
     }
-    if (job.state === 'stopping') return reply(409, {error:'正在关闭仿真，请稍候'});
+    if (job.state === 'stopping' || commandPending) return reply(409, {error:'请等待当前操作完成'});
+    const mode = url.searchParams.get('mode') || 'full';
+    if (!['minimal', 'full'].includes(mode)) return reply(400, {error:'仿真模式无效'});
     const map = (await catalog()).find(item => item.id === url.searchParams.get('map'));
     if (!map) return reply(400, {error:'所选地图不存在或缺少仿真文件'});
     if (job.state === 'starting') return reply(409, {error:'正在启动仿真'});
-    const current = {state:'starting', map:map.id, log:''};
+    const current = {state:'starting', map:map.id, mode, log:''};
     job = current;
     const child = spawn('wsl.exe', ['-d','Ubuntu-24.04','--cd',path.resolve(project),'--exec',
-      'bash','./run-map-demo.sh',map.id], {windowsHide:true, stdio:['ignore','pipe','pipe']});
+      'bash','./run-map-demo.sh',map.id,mode], {windowsHide:true, stdio:['ignore','pipe','pipe']});
     const append = data => { current.log = (current.log + data).slice(-6000); };
     child.stdout.on('data', append);
     child.stderr.on('data', append);

@@ -1,0 +1,65 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 20; 26; 30
+    Fixed Frame: map
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Lanes and vehicle
+      Enabled: true
+      Namespaces: {}
+      Topic:
+        Value: /minimal/markers
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Route
+      Enabled: true
+      Topic:
+        Value: /planning/route_marker
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Pointcloud map
+      Enabled: true
+      Topic:
+        Value: /map/pointcloud_map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      Style: Points
+      Size (Pixels): 1
+      Size (m): 0.02
+      Color Transformer: FlatColor
+      Color: 180; 190; 190
+      Position Transformer: XYZ
+      Alpha: 1
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Scale: 5
+      Angle: 0
+      X: -100
+      Y: -40
+      Target Frame: map
+Window Geometry:
+  Width: 1280
+  Height: 800

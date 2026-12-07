@@ -25,3 +25,7 @@ bags/
 /web_viewer/node_modules/
 
 /web_viewer/config/vehicle.local.json
+/autoware/runtime/
+/autoware/runtime-check/
+
+/josm/*.msi

@@ -50,7 +50,16 @@ def prepare(directory):
             longitude, latitude, *_ = map(float, line.split())
             node.set("lat", str(latitude))
             node.set("lon", str(longitude))
-    if missing or source != target:
+    # JOSM requires the OSM format version and versions for existing primitives.
+    changed = False
+    if not tree.getroot().get("version"):
+        tree.getroot().set("version", "0.6")
+        changed = True
+    for primitive in tree.getroot():
+        if primitive.tag in ("node", "way", "relation") and not primitive.get("version"):
+            primitive.set("version", "1")
+            changed = True
+    if missing or source != target or changed:
         save(target, ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     metadata_path = directory / "pointcloud_map_metadata.yaml"
     if metadata_path.is_file():

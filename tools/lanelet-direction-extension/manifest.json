@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Lanelet Direction Viewer",
+  "version": "0.1.1",
+  "description": "在 TIER IV Vector Map Builder 中叠加 Lanelet 行驶方向。",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://tools.tier4.jp/vector_map_builder_ll2/*"
+      ],
+      "js": [
+        "direction.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

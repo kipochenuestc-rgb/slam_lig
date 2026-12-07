@@ -45,4 +45,5 @@ if targets:
 
 subprocess.run(['docker', 'compose', 'down', '--timeout', '3'],
                cwd=Path(__file__).resolve().parent, check=True, timeout=45)
+(Path(__file__).resolve().parent / 'runtime/status.json').unlink(missing_ok=True)
 print('Simulation closed. Containers and RViz stopped.')

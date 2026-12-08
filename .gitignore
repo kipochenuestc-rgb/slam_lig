@@ -27,5 +27,7 @@ bags/
 /web_viewer/config/vehicle.local.json
 /autoware/runtime/
 /autoware/runtime-check/
+/autoware/minimal/vehicle.selected.json
+/autoware/minimal/vehicle.selected.json.tmp
 
 /josm/*.msi

@@ -9,12 +9,20 @@ from autoware_planning_msgs.msg import LaneletRoute, Trajectory, TrajectoryPoint
 from nav_msgs.msg import Odometry
 from std_msgs.msg import String, Bool
 from geometry import MapGeometry
+from vehicle_config import load_vehicle_config
 
 
 class LaneTrajectory(Node):
     def __init__(self):
         super().__init__('minimal_lane_trajectory')
         self.geometry = MapGeometry(self.declare_parameter('map_file', '').value)
+        self.profile = load_vehicle_config()
+        real_file = self.declare_parameter('real_vehicle_file', '').value
+        if real_file:
+            from pathlib import Path
+            config = json.loads(Path(real_file).read_text())
+            self.profile['vehicle'].update({k:v for k,v in config.items() if k in self.profile['vehicle']})
+            self.profile['simulator'].update(steer_lim=config['max_steer_angle'],vel_lim=config['max_speed'])
         self.route_points = None
         self.speed = 0.0
         self.odometry = None
@@ -46,7 +54,9 @@ class LaneTrajectory(Node):
         self.route_id = str(list(route.uuid.uuid))
         try:
             self.route_points, self.speed = self.geometry.route(
-                [segment.preferred_primitive.id for segment in route.segments], route.start_pose, route.goal_pose)
+                [segment.preferred_primitive.id for segment in route.segments], route.start_pose, route.goal_pose,
+                max_curvature=math.tan(min(self.profile['vehicle']['max_steer_angle'], self.profile['simulator']['steer_lim'])) / self.profile['vehicle']['wheel_base'])
+            self.speed = min(self.speed, self.profile['simulator']['vel_lim'])
             self.error = ''
         except (ValueError, KeyError) as exception:
             self.error = str(exception)

@@ -10,4 +10,4 @@ services:
     command:
       - bash
       - -c
-      - exec ros2 launch /minimal/minimal.launch.py
+      - source /opt/autoware/setup.bash && exec ros2 launch /minimal/minimal.launch.py

@@ -91,6 +91,16 @@ def main():
 
     process=None
     try:
+        if os.environ.get('SLAM_IN_DOCKER') == '1':
+            if current_state() == 0:
+                raise RuntimeError('WSLg 处于 COPY MODE，请修复图形环境后手动启动 RViz')
+            # 容器内仅启动一次；不修复/重启宿主机图形服务。
+            process=subprocess.Popen(['rviz2','-d',args.config])
+            status('running','RViz 已在 Humble Docker 中启动（进程状态）',rviz_pid=process.pid)
+            code=process.wait()
+            if code not in (0,-signal.SIGINT,-signal.SIGTERM,130):
+                raise RuntimeError(f'RViz exited: {code}')
+            return 0
         config=pathlib.Path(args.config)
         if not config.is_file() and not args.check and current_state()!=0:
             raise FileNotFoundError(config)

@@ -1,0 +1,15 @@
+{
+  "source": "Domain controller vehicle_info.yaml; dimensions include driver placeholder values, require physical calibration before driving",
+  "wheel_base": 0.27,
+  "wheel_tread": 0.57,
+  "wheel_radius": 0.133,
+  "wheel_width": 0.096,
+  "vehicle_height": 0.719,
+  "front_overhang": 0.3425,
+  "rear_overhang": 0.3425,
+  "left_overhang": 0.048,
+  "right_overhang": 0.048,
+  "max_steer_angle": 0.6,
+  "max_speed": 0.3,
+  "max_yaw_rate": 0.8
+}

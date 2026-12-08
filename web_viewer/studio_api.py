@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from rosbags.rosbag2 import ReaderError
 from uuid import UUID
 from vehicle_terminal import router as vehicle_terminal_router
+from real_system import router as real_system_router
 import localization_jobs
 from localization_view import bag_info, map_positions
 from map_directory import resolve_map_directory
@@ -71,6 +72,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(vehicle_terminal_router)
+app.include_router(real_system_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 

@@ -27,23 +27,24 @@ terminal.attachCustomKeyEventHandler(event => {
     return !(key === 'c' && terminal.hasSelection());
 });
 fit.fit();
-const url = new URL('/api/vehicle/terminal', location.href);
+const localDocker = new URLSearchParams(location.search).get('mode') === 'docker';
+const url = new URL(localDocker ? '/api/docker/terminal' : '/api/vehicle/terminal', location.href);
 url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 url.search = location.search;
 const socket = new WebSocket(url);
 function status(text) {
     if (parent === window) document.title = text;
-    else parent.postMessage({type:'vehicle-ssh-status', text}, location.origin);
+    else parent.postMessage({type:localDocker?'docker-terminal-status':'vehicle-ssh-status', text}, location.origin);
 }
 function send(event) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
 }
 socket.onopen = () => {
     send({type:'resize', cols:terminal.cols, rows:terminal.rows});
-    status('终端已就绪 · ' + url.searchParams.get('username') + '@' + url.searchParams.get('host'));
+    status(localDocker?'Docker 终端已连接': '终端已就绪 · ' + url.searchParams.get('username') + '@' + url.searchParams.get('host'));
     terminal.focus();
 };
-let supplySpace = url.searchParams.get('auth') === 'profile';
+let supplySpace = !localDocker && url.searchParams.get('auth') === 'profile';
 const passwordPrompt = url.searchParams.get('username') + '@' + url.searchParams.get('host') + "'s password:";
 socket.onmessage = event => terminal.write(event.data, () => {
     if (!supplySpace || socket.readyState !== WebSocket.OPEN) return;
@@ -61,7 +62,7 @@ socket.onmessage = event => terminal.write(event.data, () => {
     }
 });
 socket.onclose = event => {
-    status(event.wasClean ? 'SSH 会话已结束' : '终端连接已中断');
+    status(event.wasClean ? '终端会话已结束' : '终端连接已中断');
     terminal.options.disableStdin = true;
 };
 terminal.onData(data => send({type:'input', data}));

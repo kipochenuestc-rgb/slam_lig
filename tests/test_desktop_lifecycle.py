@@ -2,11 +2,40 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-from desktop_lifecycle import CloseController
-from desktop_shutdown import ROOT, members, owned
+from desktop_lifecycle import CloseController, stop_tasks
+from desktop_shutdown import ROOT, members, owned, stop_docker_tasks
+import subprocess
+import json
 
 
 class CloseTests(unittest.TestCase):
+    def test_pythonw_cleanup_never_inherits_invalid_stdin(self):
+        with patch('desktop_lifecycle.subprocess.run', return_value=Mock(returncode=0)) as run, \
+             patch('desktop_lifecycle.urllib.request.urlopen'):
+            stop_tasks()
+        self.assertEqual(run.call_args.kwargs['stdin'], subprocess.DEVNULL)
+
+    def test_docker_cleanup_checks_project_and_stops_localization(self):
+        def run(args, **kwargs):
+            self.assertEqual(kwargs['stdin'], subprocess.DEVNULL)
+            return Mock(returncode=0, stdout='adtoolbox-localization\n', stderr='')
+        def docker(*args, **kwargs):
+            if args[0] == 'inspect':
+                return json.dumps([{'Mounts':[{'Type':'bind','Source':str(ROOT)}]}])
+            if args[-1] == 'status':
+                return 'stopped\n'
+            return ''
+        with patch('desktop_shutdown.subprocess.run', side_effect=run), \
+             patch('desktop_shutdown.docker_command', side_effect=docker) as call:
+            self.assertIn('adtoolbox-localization: nodes stopped',stop_docker_tasks())
+        self.assertTrue(any(c.args[-1] == 'stop' for c in call.call_args_list))
+
+    def test_docker_cleanup_refuses_unrelated_checkout(self):
+        with patch('desktop_shutdown.subprocess.run',return_value=Mock(returncode=0,stdout='adtoolbox-mapping\n')), \
+             patch('desktop_shutdown.docker_command',return_value='[{"Mounts":[]}]') as call:
+            with self.assertRaises(RuntimeError):stop_docker_tasks()
+        self.assertEqual(call.call_count,1)
+
     def test_cancel_keeps_tasks_and_window(self):
         window=Mock()
         window.create_confirmation_dialog.return_value=False

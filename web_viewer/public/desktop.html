@@ -22,8 +22,12 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
 <a-button type="text" @click="page='localization'; notice=''; localizationOpened=true" :aria-pressed="page==='localization'"><aim-outlined></aim-outlined> 定位</a-button>
 <a-button type="text" @click="page='simulation'; notice=''" :aria-pressed="page==='simulation'"><car-outlined aria-hidden="true"></car-outlined> 规划仿真</a-button>
 <a-button type="text" @click="openVehiclePage" :aria-pressed="page==='vehicle'"><api-outlined aria-hidden="true"></api-outlined> 域控连接</a-button>
+<a-button type="text" @click="page='real-system'; notice=''" :aria-pressed="page==='real-system'"><car-outlined aria-hidden="true"></car-outlined> 实车系统</a-button>
+<a-button type="text" @click="page='docker'; notice=''" :aria-pressed="page==='docker'"><code aria-hidden="true">&gt;_</code> 本地 Docker</a-button>
 <a href="https://tools.tier4.jp/vector_map_builder_ll2/" @click="openVectorEditor"><export-outlined></export-outlined> 矢量地图编辑</a></nav></header>
 <main class="studio-content">
+<iframe v-if="page==='docker'" title="本地 Docker" src="/docker.html"></iframe>
+<real-system-panel v-if="page==='real-system'"></real-system-panel>
 <simulation-panel v-if="page==='simulation'"></simulation-panel>
 <section v-show="page==='vehicle'" class="vehicle-session">
   <div class="vehicle-panel">
@@ -61,4 +65,4 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
 <iframe v-if="atlasUrl" v-show="page==='atlas'" title="高德点云投影" :src="atlasUrl" @load="wireAtlas"></iframe>
 <iframe v-if="pointcloudUrl" v-show="page==='pointcloud'" title="3D 点云视图" :src="pointcloudUrl"></iframe>
 <iframe v-if="localizationOpened" v-show="page==='localization'" title="定位回放" src="/localization.html"></iframe>
-</main></div><script src="/vendor/studio.bundle.js"></script><script type="module" src="/simulation.js"></script></body></html>
+</main></div><script src="/vendor/studio.bundle.js"></script><script type="module" src="/simulation.js"></script><script type="module" src="/real-system.js"></script></body></html>

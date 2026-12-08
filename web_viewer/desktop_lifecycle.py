@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def stop_tasks():
     path = '/mnt/'+ROOT.drive[0].lower()+'/'+ '/'.join(ROOT.parts[1:]) if ROOT.drive else str(ROOT)
     command = ['wsl.exe','-d','Ubuntu-24.04','--exec','python3',path+'/scripts/desktop_shutdown.py'] if ROOT.drive else ['python3',path+'/scripts/desktop_shutdown.py']
-    result = subprocess.run(command, capture_output=True, encoding='utf-8', errors='replace', timeout=50,
+    # pythonw.exe 没有有效控制台句柄，禁止让 WSL 继承 stdin。
+    result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace', timeout=300,
                             creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or result.stdout.strip() or '停止节点失败')

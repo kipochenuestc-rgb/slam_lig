@@ -3,6 +3,8 @@ import asyncio
 import ipaddress
 import re
 import shutil
+import subprocess
+from pathlib import Path
 from contextlib import suppress
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -12,6 +14,18 @@ router = APIRouter()
 
 @router.websocket("/api/vehicle/terminal")
 async def vehicle_terminal(ws: WebSocket, host: str, username: str):
+    await terminal_session(ws, host, username)
+
+
+@router.websocket('/api/docker/terminal')
+async def docker_terminal(ws: WebSocket, profile: str = 'mapping'):
+    if profile not in {'mapping', 'localization'}:
+        await ws.close(code=1008)
+        return
+    await terminal_session(ws, docker_profile=profile)
+
+
+async def terminal_session(ws, host=None, username=None, docker_profile=None):
     if ws.url.hostname not in {"127.0.0.1", "localhost"} or ws.headers.get("origin") != f"http://{ws.url.netloc}":
         await ws.close(code=1008)
         return
@@ -20,14 +34,23 @@ async def vehicle_terminal(ws: WebSocket, host: str, username: str):
     tasks = []
     try:
         from winpty import PTY
-        host = str(ipaddress.IPv4Address(host))
-        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}", username):
-            raise ValueError("SSH 用户名无效")
-        ssh = shutil.which("ssh.exe")
-        if not ssh:
-            raise ValueError("请安装 Windows OpenSSH 客户端")
         terminal = PTY(80, 24)
-        terminal.spawn(ssh, f" -tt -e none -o ConnectTimeout=10 -l {username} {host}")
+        if docker_profile:
+            wsl = shutil.which('wsl.exe')
+            if not wsl:
+                raise ValueError('找不到 WSL，请检查本机安装')
+            directory = str(Path(__file__).resolve().parents[1] / 'docker')
+            terminal.spawn(wsl, ' ' + subprocess.list2cmdline([
+                '-d', 'Ubuntu-24.04', '--cd', directory, '--exec',
+                'bash', './enter-docker.sh', docker_profile]))
+        else:
+            host = str(ipaddress.IPv4Address(host))
+            if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}", username):
+                raise ValueError("SSH 用户名无效")
+            ssh = shutil.which("ssh.exe")
+            if not ssh:
+                raise ValueError("请安装 Windows OpenSSH 客户端")
+            terminal.spawn(ssh, f" -tt -e none -o ConnectTimeout=10 -l {username} {host}")
 
         async def output():
             while True:

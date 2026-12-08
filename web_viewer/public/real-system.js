@@ -1,0 +1,173 @@
+class RealSystemPanel extends HTMLElement {
+  async request(url,options={},timeout=45000){
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
+    try{
+      const response=await fetch(url,{...options,signal:controller.signal});
+      const data=await response.json();if(!response.ok)throw Error(data.detail||'请求失败');return data;
+    }catch(error){if(error.name==='AbortError')throw Error('请求超时，执行结果尚未确认。请检查健康状态，不要重复启动。');throw error;}
+    finally{clearTimeout(timer);}
+  }
+  connectedCallback() {
+    this.innerHTML = `<style>
+      real-system-panel{display:block;padding:24px;overflow:auto;font:15px 'Microsoft YaHei',sans-serif;color:#263238}
+      real-system-panel h1{font-size:26px;margin-top:0}real-system-panel section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;margin-bottom:16px}
+      real-system-panel button{font:inherit;padding:10px 16px;cursor:pointer;border:1px solid #db9d30;border-radius:5px;background:#ffb535;margin-right:10px}
+      real-system-panel button:disabled{opacity:.5;cursor:default}real-system-panel table{width:100%;border-collapse:collapse}real-system-panel th,real-system-panel td{text-align:left;padding:12px;border-bottom:1px solid #eee;vertical-align:top}
+      real-system-panel code{display:block;font-size:13px;overflow-wrap:anywhere}real-system-panel pre{white-space:pre-wrap;max-height:400px;overflow:auto}real-system-panel .ok{color:#16804a}real-system-panel .muted{color:#777}real-system-panel .bad{color:#c43822}real-system-panel .warn{color:#a86600}real-system-panel label{display:inline-block;margin:12px}real-system-panel input{font:inherit;width:120px;padding:8px}real-system-panel #hold{touch-action:none;user-select:none}real-system-panel .stop{background:#d64332;color:white}
+    </style><h1>实车系统</h1>
+    <section><p>域控：传感器、底盘驱动 → 电脑：实时定位、规划、控制 → 域控：底盘执行</p>
+      <button id="all-start">一键全部拉起</button><button id="all-stop" class="stop">一键全部关闭</button><button id="probe">检查健康状态</button><span id="notice" role="status">正在读取配置…</span>
+      <p>打开页面不会启动节点。实时定位和 RViz 在 Humble Docker 中运行；底盘接口只反馈状态，实车地图、规划、控制已接入，自动行驶默认关闭。</p>
+      <button id="time-check">检查时间同步情况</button><button id="time-sync">时间同步</button>
+      <p>时间同步使用互联网 NTP；Windows 校时可能弹出管理员授权窗口。请在车辆停止时执行。</p>
+      <pre id="time-result" role="status">尚未检查时间同步</pre>
+    </section><section><h2>手动控制</h2><p>速度：前进为正，倒车为负；转向：左转为正。差速底盘按 0.27 m 等效轴距换算，停车时不原地旋转。</p>
+    <label>速度 / m/s <input id="manual-speed" type="number" min="-0.3" max="0.3" step="0.05" value="0"></label>
+    <label>等效转角 / ° <input id="manual-steer" type="number" min="-34" max="34" step="1" value="0"></label>
+    <button id="manual-connect">连接手动控制</button><button id="hold" disabled>按住发送</button><button id="manual-stop" class="stop">停车并断开</button>
+    <p id="manual-state" role="status">未连接。松开、切换页面或窗口失焦即归零；断网由域控心跳超时归零。</p></section>
+    <section><h2>障碍停车</h2><p id="obstacle-state">尚未检查。点云、TF 或底盘反馈缺失时保持停车；障碍移除后需手动恢复。</p><button id="obstacle-resume">障碍移除后恢复</button></section>
+    <section><h2>节点部署与健康</h2><p id="health-time">尚未采样。健康检查订阅关键话题 3 秒；节点在线不等于数据正常。</p><table><thead><tr><th>位置 / 模块</th><th>节点全名与在线状态</th><th>健康情况</th><th>操作</th></tr></thead><tbody id="modules"></tbody></table></section>
+    <section><h2>域控实际运行情况</h2><p id="board"></p><pre id="discovered">点击“检查域控节点”读取，不启动驱动。</pre><details><summary>话题与网络</summary><pre id="topics"></pre></details></section>`;
+    this.querySelector('#probe').onclick = () => this.load(true);
+    this.querySelector('#time-check').onclick=()=>this.timeAction('check');
+    this.querySelector('#time-sync').onclick=()=>this.timeAction('sync');
+    this.querySelector('#all-start').onclick=()=>this.operate('all','start');
+    this.querySelector('#all-stop').onclick=()=>{this.disconnectManual();this.operate('all','stop');};
+    this.querySelector('#manual-connect').onclick=()=>this.connectManual();
+    this.querySelector('#obstacle-resume').onclick=()=>{this.releaseManual();this.operate('obstacle_stop','resume');};
+    this.querySelector('#manual-stop').onclick=()=>this.disconnectManual();
+    const hold=this.querySelector('#hold');
+    hold.onpointerdown=e=>{if(this.socket?.readyState!==1)return;e.preventDefault();hold.setPointerCapture(e.pointerId);this.held=true;this.sendManual();};
+    hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=()=>this.releaseManual();
+    this.onBlur=()=>this.releaseManual();this.onVisibility=()=>{if(document.hidden)this.releaseManual();};
+    window.addEventListener('blur',this.onBlur);document.addEventListener('visibilitychange',this.onVisibility);
+    this.load(false);
+  }
+  async timeAction(action){
+    const output=this.querySelector('#time-result');
+    const buttons=[this.querySelector('#time-check'),this.querySelector('#time-sync')];
+    if(action==='sync')this.disconnectManual();
+    buttons.forEach(b=>b.disabled=true);
+    output.textContent=action==='check'?'正在检查 Windows、WSL / Docker 和域控…':'正在请求 NTP 校时，请留意 Windows 管理员授权窗口…';
+    const render=result=>{
+      const lines=[`检查时间：${new Date(result.checked_at*1000).toLocaleString()}`];
+      for(const d of result.devices){
+        lines.push(`${d.name}：${d.error|| (d.synchronized?'已同步':'尚未确认同步')}`);
+        if(d.offset_ms!==undefined)lines.push(`与 Windows 偏差 ${d.offset_ms} ms（测量不确定度 ±${d.uncertainty_ms} ms）`);
+        if(d.details)lines.push(d.details);
+      }
+      return lines.join('\n\n');
+    };
+    try{
+      if(action==='check'){
+        output.textContent=render(await this.request('/api/real-system/time/check',{method:'POST'},60000));
+      }else{
+        let job=await this.request('/api/real-system/time/sync',{method:'POST'});
+        while(job.state==='running'&&this.isConnected){
+          output.textContent=job.message;
+          await new Promise(resolve=>setTimeout(resolve,1500));
+          job=await this.request('/api/real-system/time/status');
+        }
+        output.textContent=job.message+(job.result?'\n\n'+render(job.result):'');
+      }
+    }catch(error){output.textContent=error.message;}
+    finally{buttons.forEach(b=>b.disabled=false);}
+  }
+  async load(probe) {
+    const button=this.querySelector('#probe'), notice=this.querySelector('#notice');
+    button.disabled=true;
+    notice.textContent=probe?'正在只读检查域控…':'读取配置…';
+    try {
+      const data=await this.request('/api/real-system'+(probe?'/probe':''),{method:probe?'POST':'GET'});
+      notice.textContent=data.note;
+      const nodes=new Set((data.board?.nodes?.stdout||'').split('\n').filter(x=>x.startsWith('/')));
+      const tbody=this.querySelector('#modules');tbody.replaceChildren();
+      for(const mod of data.modules) {
+        const row=document.createElement('tr');
+        const title=row.insertCell();title.textContent=mod.device+' · '+mod.name;
+        const path=document.createElement('code');path.textContent=mod.path;title.append(path);
+        const names=row.insertCell();
+        for(const name of mod.nodes){const item=document.createElement('code');item.textContent=(mod.device==='域控'&&data.board?(nodes.has(name)?'● ':'○ '):'')+name;item.className=mod.device==='域控'&&data.board?(nodes.has(name)?'ok':'bad'):'';names.append(item);}
+        const state=row.insertCell();
+        if(mod.device==='域控'&&data.board){
+          const count=mod.nodes.filter(n=>nodes.has(n)).length;
+          const topics={sensors:['/sensing/point_cloud_hasco_4lidars','/sensing/Data_IMU','/sensing/Data_Cam_Global','/sensing/Data_GPS'],chassis:['/sensing/odom'],vehicle_interface:['/vehicle/status/velocity_status'],obstacle_stop:['/safety/obstacle_stop/status']}[mod.id]||[];
+          const h=data.board.health||{};const received=topics.filter(t=>h[t]?.count>0&&h[t]?.age<1).length;
+          state.textContent=`节点 ${count}/${mod.nodes.length} · `+(data.board.health?`数据 ${received}/${topics.length}`:'数据未采样');
+          state.className=count===mod.nodes.length&&received===topics.length&&data.board.health?'ok':count?'warn':'bad';
+          for(const t of topics){const v=h[t];const line=document.createElement('code');line.textContent=t+': '+(v?(v.error||`${v.hz} Hz · ${v.age===null?'未收到':v.age+'s 前'}`):'未检查');state.append(line);}
+        }
+        else state.textContent=data.stack?.[mod.id]?data.stack[mod.id].message:mod.id==='obstacle_stop'?(data.obstacle?.message||'状态未知'):mod.id==='localization'?(data.localization?.message||'定位状态未知'):mod.id==='rviz'?(data.rviz_running?'RViz 进程运行 · Humble / Domain 0 直连':'未启动；点击后直接接收域控点云'):mod.device==='域控'?'尚未检查':'实车启动待接入';
+        const action=row.insertCell();
+        const managed=data.managed_modules.includes(mod.id);
+        const exists=data.stack?.[mod.id]?!!data.stack[mod.id].running:mod.id==='obstacle_stop'?!!data.obstacle?.running:mod.id==='localization'?!!data.localization?.running:mod.id==='rviz'?data.rviz_running:mod.nodes.some(n=>nodes.has(n));
+        const owned=data.stack?.[mod.id]?!!data.stack[mod.id].running:mod.id==='obstacle_stop'?!!data.obstacle?.running:mod.id==='localization'?!!data.localization?.running:mod.id==='rviz'?data.rviz_running:!!data.board?.managed?.[mod.id];
+        const start=document.createElement('button');start.textContent=mod.id==='rviz'?'打开 RViz':mod.id==='vehicle_interface'?'启动（只反馈）':'启动';
+        start.disabled=!managed||(mod.device==='域控'&&!data.board)||exists;start.title=managed?'手动启动，RViz 独立运行':'电脑实车启动配置接入中';
+        start.onclick=()=>this.operate(mod.id,'start');action.append(start);
+        if(managed){
+          const stop=document.createElement('button');stop.textContent='停止';stop.disabled=!owned;stop.title='仅停止本页面启动的单元';stop.onclick=()=>this.operate(mod.id,'stop');action.append(stop);
+          const logs=document.createElement('button');logs.textContent='日志';logs.onclick=()=>this.operate(mod.id,'logs');action.append(logs);
+          if(exists&&!owned){const note=document.createElement('div');note.textContent='外部运行，本页面未接管';action.append(note);}
+        }
+        tbody.append(row);
+      }
+      if(data.board){
+        const guard=data.obstacle?.health||data.board.obstacle_stop;
+        this.querySelector('#obstacle-state').textContent=guard?`${guard.observe_only?'观察模式 · ':''}${guard.blocked?'停车锁定':'通行'} · ${guard.reason} · 障碍点 ${guard.obstacle_points} · 点云延迟 ${guard.cloud_age??'未知'} s`:'障碍停车节点未收到状态，禁止依赖此时的障碍保护。';
+        this.querySelector('#health-time').textContent=data.board.checked_at?'采样时间：'+new Date(data.board.checked_at*1000).toLocaleTimeString()+'（每次检查采样 3 秒）':'此结果未包含数据健康采样';
+        this.querySelector('#board').textContent=`${data.board.hostname} · ${data.board.architecture} · ROS 2 Humble / Domain 0`;
+        this.querySelector('#discovered').textContent='实际发现的节点：\n'+data.board.nodes.stdout+'\n驱动进程：\n'+data.board.processes.map(p=>`${p.pid}  ${p.command}`).join('\n');
+        this.querySelector('#topics').textContent=data.board.topics.stdout+'\n'+data.board.network.stdout;
+      }
+    } catch(error){
+      notice.textContent=error.message;
+      if(probe){this.querySelector('#health-time').textContent='检查失败，下面是上次结果，当前健康状态未知。';this.querySelectorAll('tbody .ok, tbody .warn, tbody .bad').forEach(el=>el.className='muted');}
+    }finally{button.disabled=false;}
+  }
+  async operate(module,action){
+    const notice=this.querySelector('#notice');
+    this.releaseManual();
+    const previous=[...this.querySelectorAll('button')].map(b=>[b,b.disabled]);
+    this.querySelectorAll('button:not(#manual-stop)').forEach(b=>b.disabled=true);
+    const started=Date.now();
+    notice.textContent='正在提交操作…';
+    const progress=setInterval(()=>{notice.textContent=`正在执行 ${Math.floor((Date.now()-started)/1000)} 秒；完成后请检查节点状态。`;},1000);
+    try{
+      const data=await this.request(`/api/real-system/${module}/${action}`,{method:'POST'},module==='all'?150000:45000);
+      clearInterval(progress);
+      if(action==='logs')this.querySelector('#discovered').textContent=data.message;
+      else {
+        await this.load(false);
+        if(data.results)this.querySelector('#discovered').textContent=data.results.map(r=>`${r.module} [${r.state}]${r.elapsed_s===undefined?'':` ${r.elapsed_s}s`} ${r.message}`).join('\n');
+        notice.textContent=data.message+'；点击“检查健康状态”确认实际运行情况。';
+      }
+      if(action==='logs')notice.textContent='日志已显示';
+    }catch(error){notice.textContent=error.message;}
+    finally{clearInterval(progress);for(const [button,disabled] of previous)if(button.isConnected)button.disabled=disabled;}
+  }
+  connectManual(){
+    if(this.socket)return;
+    const state=this.querySelector('#manual-state');state.textContent='正在连接域控控制会话…';
+    const socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/api/real-system/manual`);this.socket=socket;
+    socket.onmessage=e=>{const d=JSON.parse(e.data);if(d.error){state.textContent=d.error;this.disconnectManual(false);}if(d.state==='ready'){state.textContent='已连接；按住发送才执行，松开归零。';this.querySelector('#hold').disabled=false;this.manualTimer=setInterval(()=>this.sendManual(),100);this.sendManual();}};
+    socket.onclose=()=>{this.disconnectManual(false);state.textContent='控制会话已断开，指令归零。';};
+    socket.onerror=()=>{state.textContent='控制连接失败';};
+  }
+  sendManual(){
+    if(this.socket?.readyState!==1)return;
+    const speed=Number(this.querySelector('#manual-speed').value),angle=Number(this.querySelector('#manual-steer').value);
+    const valid=Number.isFinite(speed)&&Math.abs(speed)<=0.3&&Number.isFinite(angle)&&Math.abs(angle)<=34;
+    if(!valid){this.held=false;this.querySelector('#manual-state').textContent='输入超限，已归零';}
+    this.socket.send(JSON.stringify({velocity:this.held&&valid?speed:0,steering:this.held&&valid?angle*Math.PI/180:0}));
+  }
+  releaseManual(){this.held=false;this.sendManual();}
+  disconnectManual(message=true){
+    this.releaseManual();clearInterval(this.manualTimer);const socket=this.socket;this.socket=null;
+    if(socket){socket.onclose=null;socket.close();}this.querySelector('#hold').disabled=true;
+    if(message)this.querySelector('#manual-state').textContent='已停车并断开。';
+  }
+  disconnectedCallback(){this.disconnectManual();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);}
+}
+customElements.define('real-system-panel',RealSystemPanel);

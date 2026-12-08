@@ -76,7 +76,7 @@ class MapGeometry:
         pose.position.z = float(lane["center"][index, 2])
         return pose
 
-    def route(self, identifiers, start, goal):
+    def route(self, identifiers, start, goal, max_curvature=0.28):
         lanes = [self.lanes[identifier] for identifier in identifiers]
         pieces = []
         for lane in lanes:
@@ -110,6 +110,6 @@ class MapGeometry:
         delta = np.diff(points[:, :2], axis=0)
         headings = np.unwrap(np.arctan2(delta[:, 1], delta[:, 0]))
         lengths = np.linalg.norm(delta, axis=1)
-        if np.any(np.abs(np.diff(headings)) / np.maximum(lengths[1:], 0.01) > 0.28):
+        if np.any(np.abs(np.diff(headings)) / np.maximum(lengths[1:], 0.01) > max_curvature):
             raise ValueError("轨迹曲率过大，车辆无法跟踪")
         return points, min(lane["speed"] for lane in lanes)

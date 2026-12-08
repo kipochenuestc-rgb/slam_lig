@@ -23,12 +23,14 @@ from autoware_planning_msgs.msg import Trajectory
 from autoware_map_msgs.msg import LaneletMapBin
 from autoware_planning_msgs.srv import SetWaypointRoute, ClearRoute
 from geometry import MapGeometry
+from vehicle_config import load_vehicle_config
 
 
 class SimAdapter(Node):
     def __init__(self):
         super().__init__('minimal_sim_adapter')
         self.geometry = MapGeometry(self.declare_parameter('map_file', '').value)
+        self.profile = load_vehicle_config()
         self.status_file = Path(self.declare_parameter('status_file', '/tmp/minimal-status.json').value)
         self.odometry = None
         self.odom_time = 0.0
@@ -260,7 +262,7 @@ class SimAdapter(Node):
         command = Control()
         if self.driving and self.command:
             command = copy.deepcopy(self.command)
-            command.longitudinal.velocity = max(0.0, min(2.0, command.longitudinal.velocity))
+            command.longitudinal.velocity = max(0.0, min(2.0, self.profile['simulator']['vel_lim'], command.longitudinal.velocity))
             command.longitudinal.acceleration = max(-2.0, min(1.0, command.longitudinal.acceleration))
         else:
             command.longitudinal.acceleration = -1.5 if self.speed() > 0.01 else 0.0
@@ -300,10 +302,15 @@ class SimAdapter(Node):
             marker.ns = 'vehicle'
             marker.id = 0
             marker.type = Marker.CUBE
-            marker.pose.position.x = 1.3
-            marker.pose.position.z = 0.7
+            vehicle = self.profile['vehicle']
+            length = vehicle['rear_overhang'] + vehicle['wheel_base'] + vehicle['front_overhang']
+            marker.pose.position.x = length / 2 - vehicle['rear_overhang']
+            marker.pose.position.y = (vehicle['left_overhang'] - vehicle['right_overhang']) / 2
+            marker.pose.position.z = vehicle['vehicle_height'] / 2
             marker.pose.orientation.w = 1.0
-            marker.scale.x, marker.scale.y, marker.scale.z = 4.8, 1.9, 1.4
+            marker.scale.x = length
+            marker.scale.y = vehicle['wheel_tread'] + vehicle['wheel_width'] + vehicle['left_overhang'] + vehicle['right_overhang']
+            marker.scale.z = vehicle['vehicle_height']
             marker.color.g, marker.color.b, marker.color.a = 0.8, 0.7, 0.9
             result.markers.append(marker)
         if hasattr(self, 'last_trajectory'):
@@ -333,6 +340,7 @@ class SimAdapter(Node):
             state = '正在停车'
         data = {'state': state, 'ready': self.ready and not self.error, 'map_ready': self.map_ready, 'driving': self.driving,
                 'suggested_start': self.suggested_start, 'suggested_goal': self.suggested_goal,
+                'vehicle_name': self.profile['name'],
                 'position': {'x': self.odometry.pose.pose.position.x, 'y': self.odometry.pose.pose.position.y,
                              'z': self.odometry.pose.pose.position.z} if self.odometry else None,
                 'speed': self.speed(), 'error': self.error, 'updated': time.time(),

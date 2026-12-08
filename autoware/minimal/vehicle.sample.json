@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "name": "sample_vehicle",
+  "units": {
+    "length": "m",
+    "angle": "rad",
+    "time": "s",
+    "velocity": "m/s",
+    "acceleration": "m/s^2"
+  },
+  "vehicle": {
+    "wheel_radius": 0.383,
+    "wheel_width": 0.235,
+    "wheel_base": 2.79,
+    "wheel_tread": 1.64,
+    "front_overhang": 1.0,
+    "rear_overhang": 1.1,
+    "left_overhang": 0.128,
+    "right_overhang": 0.128,
+    "vehicle_height": 2.5,
+    "max_steer_angle": 0.7
+  },
+  "simulator": {
+    "simulated_frame_id": "base_link",
+    "origin_frame_id": "map",
+    "vehicle_model_type": "DELAY_STEER_ACC_GEARED",
+    "initialize_source": "INITIAL_POSE_TOPIC",
+    "timer_sampling_time_ms": 25,
+    "add_measurement_noise": false,
+    "vel_lim": 10.0,
+    "vel_rate_lim": 3.0,
+    "steer_lim": 0.7,
+    "steer_rate_lim": 1.0,
+    "acc_time_delay": 0.1,
+    "acc_time_constant": 0.1,
+    "steer_time_delay": 0.24,
+    "steer_time_constant": 0.27,
+    "steer_dead_band": 0.0,
+    "x_stddev": 0.0001,
+    "y_stddev": 0.0001,
+    "enable_road_slope_simulation": false,
+    "initial_engage_state": true
+  }
+}

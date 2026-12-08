@@ -5,7 +5,6 @@ import re
 from urllib.parse import urlencode
 import ctypes
 from ctypes import wintypes
-import os
 import webbrowser
 import socket
 import sys
@@ -15,9 +14,10 @@ import time
 import uvicorn
 from studio_api import app
 from desktop_lifecycle import CloseController, stop_tasks
+from windows_identity import set_window_identity
 
 
-def apply_windows_window_icon(icon_path):
+def apply_windows_window_icon(icon_path, hwnd):
     """Set the native window icons used by the title bar and taskbar."""
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     image_icon = 1
@@ -29,43 +29,26 @@ def apply_windows_window_icon(icon_path):
         ctypes.c_int, ctypes.c_int, wintypes.UINT,
     ]
     user32.LoadImageW.restype = wintypes.HANDLE
-    user32.GetWindowThreadProcessId.argtypes = [
-        wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
-    ]
-    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.SendMessageW.argtypes = [
         wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
     ]
-    enum_window_callback = ctypes.WINFUNCTYPE(
-        wintypes.BOOL, wintypes.HWND, wintypes.LPARAM,
-    )
-    user32.EnumWindows.argtypes = [enum_window_callback, wintypes.LPARAM]
+    user32.SendMessageW.restype = ctypes.c_ssize_t
+    set_class_icon = user32.SetClassLongPtrW if ctypes.sizeof(ctypes.c_void_p) == 8 else user32.SetClassLongW
+    set_class_icon.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+    set_class_icon.restype = ctypes.c_size_t
     small_icon = user32.LoadImageW(None, str(icon_path), image_icon, 16, 16, load_from_file)
     large_icon = user32.LoadImageW(None, str(icon_path), image_icon, 32, 32, load_from_file)
     if not small_icon or not large_icon:
         error = ctypes.get_last_error()
         raise OSError(error, f"无法加载 ADToolBox 图标：{icon_path}")
 
-    process_id = os.getpid()
-
-    @enum_window_callback
-    def set_icon(hwnd, _):
-        window_process_id = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(window_process_id))
-        if window_process_id.value != process_id:
-            return True
-
-        length = user32.GetWindowTextLengthW(hwnd)
-        title = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, title, len(title))
-        if title.value == "ADToolBox":
-            user32.SendMessageW(hwnd, wm_seticon, icon_small, small_icon)
-            user32.SendMessageW(hwnd, wm_seticon, icon_big, large_icon)
-            return False
-        return True
-
-    user32.EnumWindows(set_icon, 0)
+    set_window_identity(hwnd, icon_path)
+    # Windows 任务栏也可能读取窗口类图标，覆盖 Python 的默认图标。
+    set_class_icon(hwnd, -14, large_icon)  # GCLP_HICON
+    set_class_icon(hwnd, -34, small_icon)  # GCLP_HICONSM
+    user32.SendMessageW(hwnd, wm_seticon, icon_small, small_icon)
+    user32.SendMessageW(hwnd, wm_seticon, icon_big, large_icon)
+    user32.SendMessageW(hwnd, wm_seticon, 2, small_icon)  # ICON_SMALL2
 
 
 def main():
@@ -132,7 +115,10 @@ def main():
             close_controller = CloseController(window, close_children=close_children)
             window.events.closing += close_controller.closing
             if sys.platform == "win32":
-                window.events.shown += lambda: apply_windows_window_icon(icon_path)
+                # 在窗口首次加入任务栏前设置，避免 Shell 缓存 Python 的分组图标。
+                window.events.before_show += lambda: apply_windows_window_icon(
+                    icon_path, window.native.Handle.ToInt64(),
+                )
             webview.start(icon=str(icon_path))
         finally:
             try:

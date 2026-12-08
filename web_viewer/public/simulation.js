@@ -1,3 +1,5 @@
+import {validateVehicleConfig, drawVehicle} from './vehicle-config.js';
+
 class SimulationPanel extends HTMLElement {
   connectedCallback() {
     const panel = this;
@@ -14,10 +16,24 @@ class SimulationPanel extends HTMLElement {
         simulation-panel select,simulation-panel button{font:inherit;padding:8px 12px;border:1px solid #b6cac3;border-radius:5px;max-width:100%}
         simulation-panel button{background:#176d59;color:white;cursor:pointer}simulation-panel button:disabled{opacity:.6}
         simulation-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}
+        simulation-panel .vehicle-preview{margin:20px 0;padding:16px;border:1px solid #d8e4df;border-radius:8px;background:#f7faf8}
+        simulation-panel .vehicle-preview canvas{display:block;width:100%;height:300px}
+        simulation-panel .vehicle-preview input[type=file]{max-width:100%;font:inherit}
+        simulation-panel .vehicle-preview dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+        simulation-panel .vehicle-preview dt{color:#536760}simulation-panel .vehicle-preview dd{margin:0}
       </style>
       <h1>规划仿真</h1><section class="sim-controls"><div class="sim-fields">
       <label for="mode">运行模式<select id="mode"><option value="minimal">最小仿真 · 沿车道行驶</option><option value="full">完整规划仿真</option></select></label>
       <label for="maps">仿真地图<select id="maps"></select></label></div>
+      <section class="vehicle-preview" id="vehicle-section">
+        <h2>车辆参数</h2>
+        <label for="vehicle-file">导入车辆 JSON 配置<input id="vehicle-file" type="file" accept=".json,application/json"></label>
+        <p id="vehicle-status" role="status">正在加载默认车辆配置…</p>
+        <canvas id="vehicle-canvas" role="img" aria-label="车辆俯视图、轴距与轮距"></canvas>
+        <label for="steering-preview">转向预览 <output id="steering-value">0°</output><input id="steering-preview" type="range" min="-40" max="40" value="0" step="any"></label>
+        <p id="vehicle-summary"></p>
+        <details><summary>查看全部参数</summary><pre id="vehicle-json"></pre></details>
+      </section>
       <p><button id="launch" type="button" disabled>启动仿真</button> <button id="stop" type="button">关闭仿真</button></p>
       <p><button id="drive" type="button" disabled>开始行驶</button> <button id="park" type="button" disabled>停车</button></p>
       <section id="pose-inputs">
@@ -33,6 +49,9 @@ class SimulationPanel extends HTMLElement {
     const mode = panel.querySelector('#mode');
     const drive = panel.querySelector('#drive');
     const park = panel.querySelector('#park');
+    const vehicleFile = panel.querySelector('#vehicle-file');
+    let vehicleConfig = null;
+    let importingVehicle = false;
     let runtime = null;
     let commandPending = false;
     let stopping = false;
@@ -44,7 +63,9 @@ class SimulationPanel extends HTMLElement {
       const map = maps.find(item => item.id === select.value);
       select.disabled = busy || !maps.length;
       mode.disabled = busy;
-      launch.disabled = busy || !map;
+      launch.disabled = busy || importingVehicle || !map || (mode.value === 'minimal' && !vehicleConfig);
+      vehicleFile.disabled = busy || importingVehicle;
+      panel.querySelector('#vehicle-section').hidden = mode.value !== 'minimal';
       stop.disabled = stopping;
       drive.disabled = busy || commandPending || !runtime?.ready || runtime?.driving || mode.value !== 'minimal';
       park.disabled = busy || commandPending || !runtime || mode.value !== 'minimal';
@@ -139,10 +160,52 @@ class SimulationPanel extends HTMLElement {
     park.onclick = () => command('park');
     panel.querySelector('#initial').onclick = () => command('initial');
     panel.querySelector('#goal').onclick = () => command('goal');
+    function renderVehicle() {
+      if (!vehicleConfig) return;
+      const angle = Number(panel.querySelector('#steering-preview').value);
+      drawVehicle(panel.querySelector('#vehicle-canvas'), vehicleConfig, angle * Math.PI / 180);
+      panel.querySelector('#steering-value').textContent = angle.toFixed(1) + '°';
+    }
+    function showVehicle(config, source) {
+      vehicleConfig = validateVehicleConfig(config);
+      const v = vehicleConfig.vehicle, s = vehicleConfig.simulator;
+      const limit = Math.min(v.max_steer_angle, s.steer_lim) * 180 / Math.PI;
+      const slider = panel.querySelector('#steering-preview');
+      slider.min = -limit; slider.max = limit; slider.value = 0;
+      panel.querySelector('#vehicle-status').textContent = vehicleConfig.name + ' · ' + source + ' · 下次启动最小仿真时使用';
+      panel.querySelector('#vehicle-summary').textContent = `最大前轮转角 ${(v.max_steer_angle * 180 / Math.PI).toFixed(1)}° · 最小运动学转弯半径 ${(v.wheel_base / Math.tan(Math.min(v.max_steer_angle, s.steer_lim))).toFixed(2)} m · 转向延迟 ${s.steer_time_delay} s · 加速度延迟 ${s.acc_time_delay} s`;
+      panel.querySelector('#vehicle-json').textContent = JSON.stringify(vehicleConfig, null, 2);
+      renderVehicle(); controls();
+    }
+    vehicleFile.onchange = async () => {
+      const file = vehicleFile.files[0];
+      if (!file) return;
+      importingVehicle = true; controls();
+      try {
+        if (file.size > 32000) throw Error('车辆配置文件过大');
+        const config = validateVehicleConfig(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+        const response = await fetch('/api/simulation?action=vehicle', {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(config),
+        });
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || '车辆配置保存失败');
+        showVehicle(data.config, file.name);
+      } catch (error) {
+        panel.querySelector('#vehicle-status').textContent = error.message + '，继续使用已加载的车辆配置';
+      } finally { importingVehicle = false; vehicleFile.value = ''; controls(); }
+    };
+    panel.querySelector('#steering-preview').oninput = renderVehicle;
+    this.vehicleResize = new ResizeObserver(renderVehicle);
+    this.vehicleResize.observe(panel.querySelector('#vehicle-canvas'));
+    fetch('/api/simulation?action=vehicle').then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || '车辆配置加载失败');
+      showVehicle(data.config, data.source);
+    }).catch(error => { panel.querySelector('#vehicle-status').textContent = error.message; });
     refresh().catch(showError);
 
   }
-  disconnectedCallback() { clearTimeout(this.timer); }
+  disconnectedCallback() { clearTimeout(this.timer); this.vehicleResize?.disconnect(); }
 }
 customElements.define('simulation-panel', SimulationPanel);
 

@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
-import {readdir, stat, readFile} from 'node:fs/promises';
+import {readdir, stat, readFile, writeFile, rename} from 'node:fs/promises';
+import {validateVehicleConfig} from './public/vehicle-config.js';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -59,11 +60,40 @@ export async function simulationApi(req, res, url, port) {
     res.end(JSON.stringify(value));
   }
   try {
+    if (req.method === 'GET' && url.searchParams.get('action') === 'vehicle') {
+      let source = 'vehicle.selected.json';
+      let contents;
+      try { contents = await readFile(path.join(project, 'minimal', source), 'utf8'); }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        source = 'vehicle.sample.json';
+        contents = await readFile(path.join(project, 'minimal', source), 'utf8');
+      }
+      return reply(200, {config:validateVehicleConfig(JSON.parse(contents)), source});
+    }
     if (req.method === 'GET') return reply(200, {maps: await catalog(), job, runtime: await runtimeStatus()});
     if (req.method !== 'POST') return reply(405, {error:'请求方式不支持'});
     if (![`http://localhost:${port}`, `http://127.0.0.1:${port}`].includes(req.headers.origin))
       return reply(403, {error:'请从本机工作台启动'});
     const action = url.searchParams.get('action');
+    if (action === 'vehicle') {
+      if (['starting', 'stopping'].includes(job.state) || commandPending) return reply(409, {error:'请等待当前操作完成'});
+      commandPending = true;
+      try {
+        let body = '';
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 32000) return reply(413, {error:'车辆配置文件过大'});
+        }
+        let config;
+        try { config = validateVehicleConfig(JSON.parse(body)); }
+        catch (error) { return reply(400, {error:error.message}); }
+        const filename = path.join(project, 'minimal/vehicle.selected.json');
+        await writeFile(filename + '.tmp', JSON.stringify(config, null, 2) + '\n', 'utf8');
+        await rename(filename + '.tmp', filename);
+        return reply(200, {config, source:'vehicle.selected.json', message:'车辆配置已保存，下次启动最小仿真时生效'});
+      } finally { commandPending = false; }
+    }
     if (['drive', 'park', 'initial', 'goal'].includes(action)) {
       if (['starting', 'stopping'].includes(job.state) || commandPending) return reply(409, {error:'请等待当前操作完成'});
       if (!await runtimeStatus()) return reply(409, {error:'最小仿真尚未就绪'});

@@ -55,10 +55,10 @@ async function stopJob(job) {
 function launch(bag, rviz, rate) {
   const run = 'web_' + randomUUID();
   const runDir = path.join(project,'runs',run);
-  const args = [linuxPath(path.join(project,'scripts/ros_env.sh')), 'python3', '-u',
-    linuxPath(path.join(project,'scripts/web_mapping.py')), linuxPath(bag), run, '--rate',String(rate)];
+  const args = [linuxPath(path.join(project,'autoware/mapping-docker.sh')), 'run',
+    linuxPath(bag), run, '--rate',String(rate)];
   if (rviz) args.push('--rviz');
-  const job = {state:'running', bag, rviz, rate, runDir, message:'正在校验 bag 并启动 ROS 节点…'};
+  const job = {state:'running', bag, rviz, rate, runDir, runtime:'Humble Docker', message:'正在 Docker 中校验 bag 并启动建图…'};
   const child = windows
     ? spawn('wsl.exe',['-d','Ubuntu-24.04','--exec','bash',...args],{windowsHide:true})
     : spawn('bash',args);
@@ -96,14 +96,15 @@ export async function mappingApi(req,res,url,port) {
   try {
     if (url.pathname === '/api/mapping/inputs' && req.method === 'GET') {
       const dir = url.searchParams.get('dir');
-      const args = [linuxPath(path.join(project,'scripts/web_mapping.py')), '--inspect'];
+      const args = [linuxPath(path.join(project,'autoware/mapping-docker.sh')), 'inspect'];
       if (dir) {
         if (!path.isAbsolute(dir) || !await isFile(path.join(dir,'metadata.yaml')))
           return reply(400,{error:'请选择有效的 bag 目录'});
         args.push(linuxPath(path.resolve(dir)));
       }
-      const result = await promisify(execFile)(windows ? 'wsl.exe' : 'python3',
-        windows ? ['-d','Ubuntu-24.04','--exec','python3',...args] : args,
+      if (!dir) return reply(200,{rows:[],filesOk:false,source:''});
+      const result = await promisify(execFile)(windows ? 'wsl.exe' : 'bash',
+        windows ? ['-d','Ubuntu-24.04','--exec','bash',...args] : args,
         {windowsHide:true,timeout:20000});
       return reply(200,JSON.parse(result.stdout));
     }
@@ -135,8 +136,7 @@ export async function mappingApi(req,res,url,port) {
       if (settingRate) return reply(409,{error:'正在调整回放倍率'});
       settingRate = true;
       try {
-        const args = [linuxPath(path.join(project,'scripts/ros_env.sh')), 'ros2','service','call',
-          '/rosbag2_player/set_rate','rosbag2_interfaces/srv/SetRate',JSON.stringify({rate})];
+        const args = [linuxPath(path.join(project,'autoware/mapping-docker.sh')), 'rate',JSON.stringify({rate})];
         const result = await promisify(execFile)(windows?'wsl.exe':'bash',
           windows?['-d','Ubuntu-24.04','--exec','bash',...args]:args,{windowsHide:true,timeout:12000});
         if (!result.stdout.includes('success=True')) throw Error('播放器未确认新倍率');
@@ -154,9 +154,9 @@ export async function mappingApi(req,res,url,port) {
         return reply(400,{error:'请检查地图名称和格式'});
       saving = true;
       try {
-        const args = [linuxPath(path.join(project,'scripts/export_web_map.py')),'--',linuxPath(runDir),name,format];
-        const result = await promisify(execFile)(windows ? 'wsl.exe' : 'python3',
-          windows ? ['-d','Ubuntu-24.04','--exec','python3',...args] : args,
+        const args = [linuxPath(path.join(project,'autoware/mapping-docker.sh')),'export',linuxPath(runDir),name,format];
+        const result = await promisify(execFile)(windows ? 'wsl.exe' : 'bash',
+          windows ? ['-d','Ubuntu-24.04','--exec','bash',...args] : args,
           {windowsHide:true,timeout:600000});
         return reply(201,{dir:path.join(project,'maps',name),...JSON.parse(result.stdout)});
       } catch(error) {

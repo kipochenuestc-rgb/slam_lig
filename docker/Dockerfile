@@ -1,9 +1,9 @@
 FROM ghcr.io/autowarefoundation/autoware:universe-devel-humble-2.1.1
 
-# 记录定位/建图容器已经添加的两项依赖，供从基础镜像重建。
+# 记录定位、建图和节点图工具的依赖，供从基础镜像重建。
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ros-humble-gtsam ros-humble-robot-localization \
+      ros-humble-gtsam ros-humble-robot-localization ros-humble-rqt-graph \
     && rm -rf /var/lib/apt/lists/*
 
 # 源码由宿主机挂载；编译产物保存在命名数据卷，不打进镜像。

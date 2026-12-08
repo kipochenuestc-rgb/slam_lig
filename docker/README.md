@@ -1,5 +1,12 @@
 # Docker 入口
 
+## 节点关系图
+
+双击 `rqt-graph.cmd` 在独立的带 WSLg 显示挂载的工具容器中打开实车 Domain 0 节点图。
+查看建图 Domain 50 使用 `rqt-graph.cmd mapping`。不启动算法或 RViz。
+工具镜像 `adtoolbox/ros-tools-humble:local` 保存当前容器已有的 rqt_graph 安装。
+从 Dockerfile 重建时也包含该组件，可将构建产物命名为同一个工具镜像。
+
 - 双击 `enter-docker.cmd`：进入正在运行的建图容器；建图未运行时复用现有定位容器，但加载本地 Domain 50 环境，不使用实车网络配置。
 - `enter-docker.cmd mapping`：指定建图容器，自动加载 Humble、编译产物和 Domain 50。
 - `enter-docker.cmd localization`：指定定位容器，使用实车 Domain 0 和直接通信配置。

@@ -24,6 +24,7 @@ class StateAdapter(Node):
     def __init__(self):
         super().__init__('real_state_adapter')
         root=Path('/project'); folder=root/'maps/map_20261128_164837'
+        self.vehicle_config=json.loads(Path(__file__).with_name('vehicle.json').read_text())
         run=json.loads((folder/'localization_source.json').read_text())['run']
         alignment=json.loads((root/'runs'/run/'gnss_alignment.json').read_text())
         self.rotation=np.asarray(alignment['enu_to_map_rotation'])
@@ -87,6 +88,8 @@ class StateAdapter(Node):
 
     def enable(self,req,res):
         if not req.data:self.enabled=False;res.success=True;res.message='自动控制已禁用';return res
+        if self.vehicle_config.get('dimensions_verified') is not True:
+            self.enabled=False;res.success=False;res.message='真实轴距与车辆尺寸尚未确认，禁止自动行驶';return res
         res.success=self.ready() and not self.blocked and time.monotonic()-self.guard_at<.3
         self.enabled=res.success
         res.message='自动控制已启用' if res.success else '定位、底盘或障碍状态未就绪'
@@ -130,7 +133,8 @@ class StateAdapter(Node):
             accel.accel.accel.linear.x=self.acceleration;self.accel.publish(accel)
             speed=self.wheel.twist.twist.linear.x;yaw=self.wheel.twist.twist.angular.z
             steer=SteeringReport();steer.stamp=now
-            steer.steering_tire_angle=float(np.arctan(.27*yaw/speed)) if abs(speed)>.02 else 0.
+            # 这是从速度/角速度推算的运动学转角，不是真实转角传感器反馈。
+            steer.steering_tire_angle=float(np.arctan(self.vehicle_config['wheel_base']*yaw/speed)) if abs(speed)>.02 else 0.
             self.steering.publish(steer)
         path=Path('/project/runs/real-stack/planning.json')
         temporary=path.with_suffix('.tmp')

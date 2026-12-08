@@ -21,7 +21,9 @@ class RealStackTests(unittest.TestCase):
         config=json.loads((ROOT/'autoware/real/vehicle.json').read_text())
         self.assertEqual(module.to_twist(0.,.6,config),(0.,0.))
         speed,yaw=module.to_twist(1.,1.,config)
-        self.assertEqual(speed,.3);self.assertLessEqual(abs(yaw),.8)
+        self.assertLessEqual(speed,.3);self.assertLessEqual(abs(yaw),.8)
+        import math
+        self.assertAlmostEqual(yaw/speed,math.tan(config['max_steer_angle'])/config['wheel_base'])
         self.assertEqual(module.to_twist(-1.,.1,config),(0.,0.))
         for value in (float('nan'),float('inf')):
             with self.assertRaises(ValueError):module.to_twist(value,0.,config)
@@ -29,6 +31,7 @@ class RealStackTests(unittest.TestCase):
     def test_enable_requires_valid_pose_and_clear_guard(self):
         module=load('real_state','state_adapter.py')
         class Stub:
+            vehicle_config={'dimensions_verified':True}
             enabled=False
             blocked=True
             guard_at=0.
@@ -44,11 +47,13 @@ class RealStackTests(unittest.TestCase):
         request.data=False
         self.assertTrue(module.StateAdapter.enable(state,request,response).success)
         self.assertFalse(state.enabled)
+        state.vehicle_config={'dimensions_verified':False};request.data=True
+        self.assertFalse(module.StateAdapter.enable(state,request,response).success)
 
     def test_launch_groups_exclude_simulator_and_rviz(self):
         module=load('real_launch','stack.launch.py')
         with patch.dict(os.environ,{'REAL_GROUP':'map'}):
-            self.assertEqual(len(module.generate_launch_description().entities),6)
+            self.assertEqual(len(module.generate_launch_description().entities),10)
         with patch.dict(os.environ,{'REAL_GROUP':'planning'}):
             self.assertEqual(len(module.generate_launch_description().entities),8)
         with patch.dict(os.environ,{'REAL_GROUP':'control'}):

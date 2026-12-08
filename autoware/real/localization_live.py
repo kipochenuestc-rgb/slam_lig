@@ -11,6 +11,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import PointCloud2, Imu, NavSatFix
 from nav_msgs.msg import Odometry
+from geometry_msgs.msg import PoseWithCovarianceStamped
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 from scipy.spatial.transform import Rotation
@@ -28,6 +29,7 @@ class LiveSupport(Node):
         super().__init__('real_localization_input',namespace='/localization')
         self.tf=Buffer();self.listener=TransformListener(self.tf,self)
         self.frames={};self.fix=None
+        self.manual_prior=None;self.manual_until=0.
         self.alignment=json.loads((MAP_RUN/'gnss_alignment.json').read_text())
         self.enu=LocalENU(*self.alignment['reference_wgs84'])
         self.rotation=np.array(self.alignment['enu_to_map_rotation'])
@@ -38,9 +40,40 @@ class LiveSupport(Node):
         self.create_subscription(NavSatFix,'/sensing/Data_GPS',self.on_fix,qos_profile_sensor_data)
         self.create_subscription(String,'/localization/ndt_status',self.on_quality,10)
         self.create_subscription(Odometry,'/localization/ekf',self.on_pose,10)
+        self.create_subscription(PoseWithCovarianceStamped,'/initialpose',self.on_initial_pose,10)
+        self.create_timer(.1,self.publish_manual_prior)
+
+    def on_initial_pose(self,msg):
+        if msg.header.frame_id!='map':return
+        p=msg.pose.pose.position;q=msg.pose.pose.orientation
+        values=[p.x,p.y,p.z,q.x,q.y,q.z,q.w]
+        if not all(math.isfinite(v) for v in values):return
+        if np.linalg.norm(values[3:])<.1:return
+        # 2D Pose Estimate 的 Z 默认为零；使用地图相邻车道高程，避免误用海拔零点。
+        if abs(p.z)<1e-6:
+            sys.path.insert(0,str(ROOT/'autoware/minimal'))
+            from geometry import MapGeometry
+            if not hasattr(self,'map_geometry'):self.map_geometry=MapGeometry(str(MAP/'lanelet2_map.osm'))
+            points=np.concatenate([lane['center'] for lane in self.map_geometry.lanes.values()])
+            p.z=float(points[np.argmin(np.linalg.norm(points[:,:2]-[p.x,p.y],axis=1)),2])
+        # RViz 使用导出地图；NDT 使用原始建图坐标，转换初始搜索中心。
+        xyz=self.rotation@np.array([p.x,p.y,p.z-self.alignment['reference_wgs84'][2]])+self.translation
+        prior=Odometry();prior.header.frame_id='map';prior.child_frame_id='localization_base'
+        prior.pose.pose.position.x,prior.pose.pose.position.y,prior.pose.pose.position.z=map(float,xyz)
+        quat=(Rotation.from_matrix(self.rotation)*Rotation.from_quat(values[3:])).as_quat()
+        prior.pose.pose.orientation.x,prior.pose.pose.orientation.y,prior.pose.pose.orientation.z,prior.pose.pose.orientation.w=map(float,quat)
+        self.manual_prior=prior;self.manual_until=time.monotonic()+30
+        self.save('manual_initial_pose.json',{'received_at':time.time(),'x':p.x,'y':p.y,'z':p.z,'valid_seconds':30})
+        self.get_logger().info('收到 RViz 初始位置，30 秒内作为 NDT 初始搜索中心；航向仍由 NDT 全方向搜索确认')
+
+    def publish_manual_prior(self):
+        if self.manual_prior is not None and time.monotonic()<self.manual_until:
+            self.manual_prior.header.stamp=self.get_clock().now().to_msg()
+            self.prior.publish(self.manual_prior)
 
     def on_fix(self,msg):
         self.frames['gnss']=msg.header.frame_id
+        if self.manual_prior is not None and time.monotonic()<self.manual_until:return
         values=[msg.longitude,msg.latitude,msg.altitude]
         if (msg.status.status<0 or not all(math.isfinite(v) for v in values)
                 or abs(msg.longitude)>180 or abs(msg.latitude)>90):return
@@ -101,7 +134,10 @@ class LiveSupport(Node):
             'gnss_topic':'/sensing/Data_GPS','reliable_replay':False,'use_gnss':True,'use_sim_time':False}
         (RUNTIME/'frontend.yaml').write_text(yaml.safe_dump({'/**':{'ros__parameters':params}}))
         ndt=yaml.safe_load((ROOT/'third_party/localization/config/ndt_initial_search.yaml').read_text())['/**']['ros__parameters']
-        ndt.update(map_file=str(MAP/'pointcloud_map.pcd'),initial_pose=[0.,0.,0.,0.,0.,0.],
+        # GNSS/前端融合和 state_adapter 使用原始建图 map，不能在此混用导出 ENU 地图。
+        ndt_map=MAP_RUN/'map/GlobalMap.pcd'
+        if not ndt_map.is_file():raise RuntimeError('缺少原始建图点云，无法保证 NDT 与 GNSS 坐标一致')
+        ndt.update(map_file=str(ndt_map),initial_pose=[0.,0.,0.,0.,0.,0.],
             initial_search_require_current_prior=True,initial_search_position_radius_m=8.,use_sim_time=False)
         (RUNTIME/'ndt.yaml').write_text(yaml.safe_dump({'/**':{'ros__parameters':ndt}}))
         ekf=yaml.safe_load((ROOT/'third_party/localization/config/ndt_ekf.yaml').read_text())

@@ -6,6 +6,8 @@
 <header><h1>本地 Docker</h1><p>进入已有容器，自动加载 ROS 环境。连接终端不会启动建图、定位或 RViz。</p>
 <select id="profile" aria-label="ROS 环境"><option value="mapping">本地工具 / 建图 · Domain 50</option><option value="localization">实车定位 · Domain 0</option></select>
 <button id="connect">进入 Docker</button><button id="disconnect">断开终端</button>
+<button id="graph-open">打开节点关系图</button><button id="graph-close">关闭节点关系图</button>
+<div id="graph-status" role="status">节点关系图在独立窗口显示，使用上方选择的 Domain。</div>
 <p>查看节点：<code>ros2 node list</code>。输入 <code>exit</code> 离开；断开终端不会关闭已有算法节点。</p>
 <div id="status" role="status">未连接</div></header>
 <div id="empty">点击“进入 Docker”打开交互终端。</div>

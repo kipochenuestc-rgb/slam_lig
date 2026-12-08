@@ -25,7 +25,7 @@ def stop_docker_tasks():
         raise RuntimeError(result.stderr.strip() or '无法确认 Docker 节点状态')
     names = set(result.stdout.splitlines())
     stopped = []
-    for name in ('adtoolbox-mapping', 'adtoolbox-localization', 'adtoolbox-real-rviz', 'adtoolbox-obstacle-stop', 'adtoolbox-real-map', 'adtoolbox-real-planning', 'adtoolbox-real-control'):
+    for name in ('adtoolbox-mapping', 'adtoolbox-localization', 'adtoolbox-real-rviz', 'adtoolbox-obstacle-stop', 'adtoolbox-real-map', 'adtoolbox-real-planning', 'adtoolbox-real-control', 'adtoolbox-rqt-graph'):
         if name not in names:
             continue
         info = json.loads(docker_command('inspect', name))[0]

@@ -23,11 +23,16 @@ def generate_launch_description():
     folder = '/project/maps/map_20261128_164837'
     map_file = folder+'/lanelet2_map.osm'
     config = json.loads((HERE/'vehicle.json').read_text())
-    vehicle = {k:v for k,v in config.items() if k not in ('source','max_speed','max_yaw_rate')}
+    vehicle = {k:v for k,v in config.items() if k not in ('source','units','max_speed','max_yaw_rate','kinematic_model','dimensions_verified','drawing_verified_fields')}
     if group == 'map':
         nodes = [common.create_map_projection_loader(vehicle,map_file,folder),
                  common.create_lanelet2_map_loader(vehicle,map_file),
-                 common.create_pointcloud_map_loader(vehicle,folder)]
+                 common.create_pointcloud_map_loader(vehicle,folder),
+                 # 地图坐标独立存在；不得伪造 map→base_link 来替代真实定位。
+                 Node(package='tf2_ros',executable='static_transform_publisher',
+                      name='map_origin_tf',namespace='map',
+                      arguments=['--frame-id','map','--child-frame-id','hd_map_origin'],output='screen'),
+                 Node(package=None,executable='/usr/bin/python3',arguments=[str(HERE/'visualization.py')],output='screen')]
     elif group == 'planning':
         nearest = common.parameters('autoware_trajectory_follower_node','test/test_nearest_search.param.yaml')
         nodes = [common.create_mission_planner(vehicle), common.create_velocity_smoother(vehicle,nearest),

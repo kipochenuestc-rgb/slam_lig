@@ -21,15 +21,20 @@ def status():
     return result
 
 
+def is_running(group):
+    try:return docker('inspect','-f','{{.State.Running}}','adtoolbox-real-'+group)=='true'
+    except RuntimeError:return False
+
+
 def operate(group,action):
     if group not in GROUPS:raise ValueError('未知实车模块')
     name='adtoolbox-real-'+group
     if action=='logs':return docker('logs','--tail','100',name)
     if action=='stop':
-        if status()[group]['running']:docker('stop','-t','3',name)
+        if is_running(group):docker('stop','-t','3',name)
         return group+' 已关闭'
     if action!='start':raise ValueError('未知操作')
-    if status()[group]['running']:return group+' 已经运行'
+    if is_running(group):return group+' 已经运行'
     try:docker('container','inspect',name)
     except RuntimeError:pass
     else:docker('rm',name)

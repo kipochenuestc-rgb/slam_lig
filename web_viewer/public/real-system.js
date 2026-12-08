@@ -1,3 +1,4 @@
+import {setupRealVehicle} from './real-vehicle.js';
 class RealSystemPanel extends HTMLElement {
   async request(url,options={},timeout=45000){
     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
@@ -20,10 +21,15 @@ class RealSystemPanel extends HTMLElement {
       <p>打开页面不会启动节点。实时定位和 RViz 在 Humble Docker 中运行；底盘接口只反馈状态，实车地图、规划、控制已接入，自动行驶默认关闭。</p>
       <button id="time-check">检查时间同步情况</button><button id="time-sync">时间同步</button>
       <p>时间同步使用互联网 NTP；Windows 校时可能弹出管理员授权窗口。请在车辆停止时执行。</p>
-      <pre id="time-result" role="status">尚未检查时间同步</pre>
-    </section><section><h2>手动控制</h2><p>速度：前进为正，倒车为负；转向：左转为正。差速底盘按 0.27 m 等效轴距换算，停车时不原地旋转。</p>
+      <div id="time-result" role="status">尚未检查时间同步</div>
+    </section><section id="real-vehicle"><h2>实车参数</h2>
+    <label>载入参数 JSON <input type="file" accept=".json,application/json"></label><button>下载当前配置</button>
+    <p>阿克曼车型：前轮转向、后轮保持直行。长度 m；速度 m/s；角度 rad（同时显示 °）；角速度 rad/s。轴距指前后车轴中心距离。</p>
+    <div style="display:flex;flex-wrap:wrap;gap:20px"><div style="flex:1;min-width:300px"><canvas style="width:100%;height:330px"></canvas><label>前轮中心转向预览 / ° <input type="range" min="-34" max="34" step="1" value="0"></label></div>
+    <table style="flex:1;min-width:280px"><thead><tr><th>参数</th><th>数值</th><th>单位</th></tr></thead><tbody></tbody></table></div><p role="status">正在加载参数…</p>
+    </section><section><h2>手动控制</h2><p>阿克曼车型：前进速度为正，倒车为负，左转角为正。底盘指令转换与真实轴距尚待核实，当前不能依据示意图认定控制已完成适配。</p>
     <label>速度 / m/s <input id="manual-speed" type="number" min="-0.3" max="0.3" step="0.05" value="0"></label>
-    <label>等效转角 / ° <input id="manual-steer" type="number" min="-34" max="34" step="1" value="0"></label>
+    <label>前轮中心转角 / ° <input id="manual-steer" type="number" min="-34" max="34" step="1" value="0"></label>
     <button id="manual-connect">连接手动控制</button><button id="hold" disabled>按住发送</button><button id="manual-stop" class="stop">停车并断开</button>
     <p id="manual-state" role="status">未连接。松开、切换页面或窗口失焦即归零；断网由域控心跳超时归零。</p></section>
     <section><h2>障碍停车</h2><p id="obstacle-state">尚未检查。点云、TF 或底盘反馈缺失时保持停车；障碍移除后需手动恢复。</p><button id="obstacle-resume">障碍移除后恢复</button></section>
@@ -43,6 +49,7 @@ class RealSystemPanel extends HTMLElement {
     this.onBlur=()=>this.releaseManual();this.onVisibility=()=>{if(document.hidden)this.releaseManual();};
     window.addEventListener('blur',this.onBlur);document.addEventListener('visibilitychange',this.onVisibility);
     this.load(false);
+    setupRealVehicle(this).then(cleanup=>{if(this.isConnected)this.vehicleCleanup=cleanup;else cleanup();});
   }
   async timeAction(action){
     const output=this.querySelector('#time-result');
@@ -51,17 +58,30 @@ class RealSystemPanel extends HTMLElement {
     buttons.forEach(b=>b.disabled=true);
     output.textContent=action==='check'?'正在检查 Windows、WSL / Docker 和域控…':'正在请求 NTP 校时，请留意 Windows 管理员授权窗口…';
     const render=result=>{
-      const lines=[`检查时间：${new Date(result.checked_at*1000).toLocaleString()}`];
-      for(const d of result.devices){
-        lines.push(`${d.name}：${d.error|| (d.synchronized?'已同步':'尚未确认同步')}`);
-        if(d.offset_ms!==undefined)lines.push(`与 Windows 偏差 ${d.offset_ms} ms（测量不确定度 ±${d.uncertainty_ms} ms）`);
-        if(d.details)lines.push(d.details);
+      output.replaceChildren();
+      const checked=document.createElement('div');checked.textContent=`检查时间：${new Date(result.checked_at*1000).toLocaleTimeString()}`;output.append(checked);
+      const table=document.createElement('table');
+      const header=table.createTHead().insertRow();
+      for(const name of ['设备','同步状态','与 Windows 时差','时间源']){const cell=document.createElement('th');cell.textContent=name;header.append(cell);}
+      const body=table.createTBody();
+      for(const d of result.devices||[]){
+        const source=(d.details||'').match(/(?:^|\n)\s*(?:Server|源)\s*:\s*([^\n]+)/)?.[1]
+          ||(d.details||'').match(/(?:^|\n)\*([^\s]+)/)?.[1];
+        const row=body.insertRow();
+        const values=[d.name,d.error?'检查失败':d.synchronized?'已同步':'未同步',
+          d.name==='Windows'?'基准':d.offset_ms===undefined?'—':`${d.offset_ms>0?'+':''}${d.offset_ms} ms`,source||'—'];
+        values.forEach(value=>{row.insertCell().textContent=value;});
+        row.cells[1].className=d.error||!d.synchronized?'warn':'ok';
+        if(d.uncertainty_ms!==undefined)row.cells[2].title=`测量不确定度 ±${d.uncertainty_ms} ms`;
       }
-      return lines.join('\n\n');
+      output.append(table);
+      const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+      summary.textContent='详细信息';pre.textContent=(result.devices||[]).map(d=>`${d.name}\n${d.error||d.details||'无详细信息'}`).join('\n\n');
+      details.append(summary,pre);output.append(details);
     };
     try{
       if(action==='check'){
-        output.textContent=render(await this.request('/api/real-system/time/check',{method:'POST'},60000));
+        render(await this.request('/api/real-system/time/check',{method:'POST'},60000));
       }else{
         let job=await this.request('/api/real-system/time/sync',{method:'POST'});
         while(job.state==='running'&&this.isConnected){
@@ -69,7 +89,8 @@ class RealSystemPanel extends HTMLElement {
           await new Promise(resolve=>setTimeout(resolve,1500));
           job=await this.request('/api/real-system/time/status');
         }
-        output.textContent=job.message+(job.result?'\n\n'+render(job.result):'');
+        if(job.result){render(job.result);const message=document.createElement('div');message.textContent=job.message;output.prepend(message);}
+        else output.textContent=job.message;
       }
     }catch(error){output.textContent=error.message;}
     finally{buttons.forEach(b=>b.disabled=false);}
@@ -135,7 +156,18 @@ class RealSystemPanel extends HTMLElement {
     notice.textContent='正在提交操作…';
     const progress=setInterval(()=>{notice.textContent=`正在执行 ${Math.floor((Date.now()-started)/1000)} 秒；完成后请检查节点状态。`;},1000);
     try{
-      const data=await this.request(`/api/real-system/${module}/${action}`,{method:'POST'},module==='all'?150000:45000);
+      let data;
+      if(module==='all'&&action==='start'){
+        data=await this.request('/api/real-system/startup',{method:'POST'},5000);
+        clearInterval(progress);
+        notice.textContent='启动请求已接收；各模块并行启动中，等待逐项结果。';
+        while(data.state==='starting'&&this.isConnected){
+          await new Promise(resolve=>setTimeout(resolve,500));
+          data=await this.request('/api/real-system/startup');
+          if(data.state==='starting')notice.textContent=`已提交启动 · 后台处理 ${Math.floor(Date.now()/1000-data.started_at)} 秒；尚未确认全部启动。`;
+        }
+        if(!this.isConnected)return;
+      }else data=await this.request(`/api/real-system/${module}/${action}`,{method:'POST'},module==='all'?150000:45000);
       clearInterval(progress);
       if(action==='logs')this.querySelector('#discovered').textContent=data.message;
       else {
@@ -168,6 +200,6 @@ class RealSystemPanel extends HTMLElement {
     if(socket){socket.onclose=null;socket.close();}this.querySelector('#hold').disabled=true;
     if(message)this.querySelector('#manual-state').textContent='已停车并断开。';
   }
-  disconnectedCallback(){this.disconnectManual();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);}
+  disconnectedCallback(){this.vehicleCleanup?.();this.disconnectManual();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);}
 }
 customElements.define('real-system-panel',RealSystemPanel);

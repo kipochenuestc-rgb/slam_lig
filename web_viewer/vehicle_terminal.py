@@ -7,9 +7,26 @@ import subprocess
 from pathlib import Path
 from contextlib import suppress
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Request, HTTPException
 
 router = APIRouter()
+
+
+@router.get('/api/docker/graph')
+def graph_status():
+    import docker_graph
+    return docker_graph.status()
+
+
+@router.post('/api/docker/graph/{action}')
+def graph_action(action: str, request: Request, profile: str = 'mapping'):
+    if request.headers.get('origin') != str(request.base_url).rstrip('/'):
+        raise HTTPException(403,'请从本机界面操作')
+    if action not in {'start','stop'} or profile not in {'mapping','localization'}:
+        raise HTTPException(400,'无效节点图操作')
+    import docker_graph
+    try:return docker_graph.operate(action,profile)
+    except Exception as error:raise HTTPException(502,str(error)) from error
 
 
 @router.websocket("/api/vehicle/terminal")

@@ -4,12 +4,14 @@ import asyncio
 import shlex
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import real_rviz
 import real_localization
 import real_obstacle_docker
 import real_stack
 import real_transport
 import real_time
+import real_vehicle_config
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -20,6 +22,34 @@ lock = threading.Lock()
 snapshot = None
 manual_lock = threading.Lock()
 manual_channel = None
+startup_lock = threading.Lock()
+startup_job = {'state':'idle'}
+
+
+@router.get('/startup')
+def startup_status():
+    return dict(startup_job)
+
+
+@router.post('/startup')
+def start_in_background(request: Request):
+    same_origin(request)
+    if manual_lock.locked():raise HTTPException(409,'请先断开手动控制')
+    if not startup_lock.acquire(blocking=False):return dict(startup_job)
+    startup_job.clear()
+    startup_job.update(state='starting',started_at=time.time(),message='启动请求已接收，正在启动各模块',results=[])
+    def worker():
+        started=time.monotonic()
+        try:
+            result=operate_all('start',request)
+            rows=result['results']
+            startup_job.update(result,state='failed' if any(r['state']=='failed' for r in rows) else 'submitted',
+                               elapsed_s=round(time.monotonic()-started,2))
+        except Exception as error:
+            startup_job.update(state='failed',message=getattr(error,'detail',str(error)))
+        finally:startup_lock.release()
+    threading.Thread(target=worker,daemon=True).start()
+    return dict(startup_job)
 
 BASE = "/userdata/a1000_ws"
 DRIVER = BASE + "/pvi_drver_autoware"
@@ -58,7 +88,7 @@ MODULES = [
     dict(id="localization", device="电脑 · Docker", name="实时定位", path="third_party/localization → adtoolbox-localization",
          nodes=["/localization/real_localization_input", "/localization/localization_frontend", "/localization/ndt_map_localizer", "/localization/ekf_filter_node"]),
     dict(id="map", device="电脑 · Docker", name="地图加载", path="autoware/minimal",
-         nodes=["/map/map_projection_loader", "/map/lanelet2_map_loader", "/map/pointcloud_map_loader"]),
+         nodes=["/map/map_projection_loader", "/map/lanelet2_map_loader", "/map/pointcloud_map_loader", "/map/map_origin_tf", "/real_visualization"]),
     dict(id="planning", device="电脑 · Docker", name="规划与速度平滑", path="autoware/minimal",
          nodes=["/planning/mission_planner", "/minimal_lane_trajectory", "/planning/velocity_smoother", "/real_state_adapter"]),
     dict(id="control", device="电脑 · Docker", name="轨迹控制", path="autoware/minimal",
@@ -194,6 +224,31 @@ def time_status():
     return dict(real_time.job)
 
 
+@router.get('/vehicle-config')
+def vehicle_config():
+    return {'config':real_vehicle_config.read(),'path':'autoware/real/vehicle.json'}
+
+
+@router.post('/vehicle-config')
+async def save_vehicle_config(request: Request):
+    same_origin(request)
+    if manual_lock.locked():raise HTTPException(409,'请先断开手动控制')
+    if not lock.acquire(blocking=False):raise HTTPException(409,'另一个实车操作正在进行')
+    try:
+        if any(item['running'] for item in real_stack.status().values()):
+            raise HTTPException(409,'请先停止地图、规划和控制模块，再更换车辆参数')
+        body=await request.body()
+        if len(body)>16000:raise HTTPException(413,'配置文件过大')
+        try:data=real_vehicle_config.validate(json.loads(body))
+        except (ValueError,TypeError) as error:raise HTTPException(400,str(error)) from error
+        destination=real_vehicle_config.FILE
+        temp=destination.with_suffix('.json.tmp')
+        temp.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        temp.replace(destination)
+        return {'config':data,'path':'autoware/real/vehicle.json'}
+    finally:lock.release()
+
+
 @router.post('/time/{action}')
 def time_action(action: str, request: Request):
     same_origin(request)
@@ -247,11 +302,17 @@ def operate_all(action: str, request: Request):
         raise HTTPException(400, '未知操作')
     if manual_lock.locked():
         raise HTTPException(409, '请先断开手动控制，再启停节点')
+    if action == 'stop' and startup_lock.locked():
+        raise HTTPException(409,'启动请求正在处理，请等逐项结果返回后关闭，避免启动与关闭交叉')
     results = []
     order = list(COMMANDS) if action == 'start' else list(reversed(COMMANDS))
     client = None
     if not lock.acquire(blocking=False):
         raise HTTPException(409, '另一项实车操作正在进行')
+    # 电脑模块互相通过 ROS 等待输入，无需串行等待进程创建。
+    pool = ThreadPoolExecutor(max_workers=4) if action == 'start' else None
+    pending = {name:pool.submit(operate,name,action,request)
+               for name in ('map','planning','control','localization')} if pool else {}
     try:
         client = connect()
         nodes = None
@@ -287,7 +348,7 @@ def operate_all(action: str, request: Request):
                                     'message': '域控检查失败，无法确认旧障碍节点已停止'})
                     continue
                 try:
-                    result = operate(module['id'], action, request)
+                    result = pending[module['id']].result() if module['id'] in pending else operate(module['id'], action, request)
                     results.append({'module': module['id'], 'state': 'submitted', 'message': result['message']})
                 except HTTPException as error:
                     results.append({'module': module['id'], 'state': 'failed', 'message': error.detail})
@@ -339,7 +400,8 @@ print(json.dumps({'stopped_chassis_pids':[pid for pid,_ in targets]}))
         finally:
             if client:
                 client.close()
-    return {'message': '批量操作完成，请查看逐项结果；尚未接入的模块未启动。', 'results': results}
+    if pool:pool.shutdown(wait=True)
+    return {'message': '启动请求已逐项处理；进程启动不等于传感器、定位和控制已就绪。' if action=='start' else '批量关闭完成，请查看逐项结果。', 'results': results}
 
 
 @router.websocket('/manual')
@@ -350,6 +412,10 @@ async def manual(ws: WebSocket):
         await ws.close(code=1008)
         return
     await ws.accept()
+    if startup_lock.locked():
+        await ws.send_json({'error':'正在启动系统，请等待启动结果'})
+        await ws.close(code=1008)
+        return
     if not manual_lock.acquire(blocking=False):
         await ws.send_json({'error': '已有手动控制会话'})
         await ws.close(code=1008)

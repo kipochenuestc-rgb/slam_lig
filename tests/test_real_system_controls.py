@@ -58,7 +58,7 @@ class Controls(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         rows = result.json()['results']
         self.assertEqual(rows[0]['state'], 'skipped')
-        self.assertEqual([c.args[0] for c in operation.call_args_list], list(system.COMMANDS) + ['obstacle_stop', 'localization', 'map', 'planning', 'control'])
+        self.assertCountEqual([c.args[0] for c in operation.call_args_list], list(system.COMMANDS) + ['obstacle_stop', 'localization', 'map', 'planning', 'control'])
         self.assertFalse(any(r['state'] == 'unconfigured' for r in rows))
         connect.assert_called_once()
 

@@ -18,8 +18,16 @@ def to_twist(velocity,steer,config):
         raise ValueError('控制指令包含无效数值')
     velocity=max(0.,min(config['max_speed'],velocity))
     steer=max(-config['max_steer_angle'],min(config['max_steer_angle'],steer))
-    yaw=velocity*math.tan(steer)/config['wheel_base']
-    return velocity,max(-config['max_yaw_rate'],min(config['max_yaw_rate'],yaw))
+    if config.get('kinematic_model','ackermann') != 'ackermann':
+        raise ValueError('控制转换只支持阿克曼车型')
+    wheel_base=config['wheel_base']
+    if not math.isfinite(wheel_base) or wheel_base<=0:
+        raise ValueError('真实轴距必须大于零')
+    curvature=math.tan(steer)/wheel_base
+    # 角速度超限时降低车速，保留目标曲率，不能仅裁剪 yaw 改变转弯半径。
+    if abs(curvature)>1e-9:
+        velocity=min(velocity,config['max_yaw_rate']/abs(curvature))
+    return velocity,velocity*curvature
 
 
 class ControlAdapter(Node):
@@ -61,7 +69,8 @@ class ControlAdapter(Node):
         now=time.monotonic()
         fresh=all(now-t<.3 for t in (self.enable_at,self.command_at,self.odom_at,self.trajectory_at,self.guard_at))
         conflict=any(p.node_name!=self.get_name() for p in self.get_publishers_info_by_topic('/adtoolbox/control/cmd_vel'))
-        active=self.enabled and fresh and not self.blocked and not conflict and self.command is not None
+        active=(self.enabled and fresh and not self.blocked and not conflict and self.command is not None
+                and self.config.get('dimensions_verified') is True)
         message=Twist()
         if active:
             try:message.linear.x,message.angular.z=to_twist(self.command.longitudinal.velocity,self.command.lateral.steering_tire_angle,self.config)

@@ -40,7 +40,7 @@ Visualization Manager:
     Color: 180; 190; 190
     Color Transformer: FlatColor
     Decay Time: 0
-    Enabled: false
+    Enabled: true
     Invert Rainbow: false
     Max Color: 255; 255; 255
     Max Intensity: 4096
@@ -60,7 +60,7 @@ Visualization Manager:
       Value: /map/pointcloud_map
     Use Fixed Frame: true
     Use rainbow: true
-    Value: false
+    Value: true
   - Alpha: 1
     Autocompute Intensity Bounds: true
     Autocompute Value Bounds:
@@ -106,10 +106,114 @@ Visualization Manager:
       Reliability Policy: Reliable
       Value: /safety/obstacle_stop/markers
     Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: HD Map - Lanelet2
+    Enabled: true
+    Value: true
+    Namespaces: {}
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /real/hd_map
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Vehicle current pose
+    Enabled: true
+    Value: true
+    Namespaces: {}
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /real/vehicle_marker
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Initial pose and goal
+    Enabled: true
+    Value: true
+    Namespaces: {}
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /real/input_markers
+  - Class: rviz_default_plugins/Odometry
+    Name: Localization pose
+    Enabled: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /localization/kinematic_state
+    Keep: 1
+    Shape: Arrow
+    Color: 0; 255; 80
+    Position Tolerance: 0.01
+    Angle Tolerance: 0.01
+  - Class: rviz_default_plugins/Path
+    Name: Planned trajectory
+    Enabled: true
+    Line Style: Lines
+    Line Width: 0.12
+    Color: 255; 120; 30
+    Alpha: 1
+    Buffer Length: 1
+    Topic:
+      Depth: 1
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Value: /real/trajectory_path
+  - Alpha: 1
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 10
+      Min Value: -10
+      Value: true
+    Axis: Z
+    Channel Name: intensity
+    Class: rviz_default_plugins/PointCloud2
+    Color: 255; 255; 255
+    Color Transformer: AxisColor
+    Decay Time: 0.3
+    Enabled: true
+    Invert Rainbow: false
+    Max Color: 255; 255; 255
+    Max Intensity: 4096
+    Min Color: 0; 0; 0
+    Min Intensity: 0
+    Name: Unlocalized cloud at origin (preview only)
+    Position Transformer: XYZ
+    Selectable: true
+    Size (Pixels): 2
+    Size (m): 0.009999999776482582
+    Style: Points
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /real/unlocalized_points
+    Use Fixed Frame: true
+    Use rainbow: true
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Localization preview status
+    Enabled: true
+    Value: true
+    Topic:
+      Value: /real/preview_status
+      Depth: 1
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      History Policy: Keep Last
   Enabled: true
   Global Options:
     Background Color: 20; 26; 30
-    Fixed Frame: base_link
+    Fixed Frame: map
     Frame Rate: 20
   Name: root
   Tools:
@@ -147,10 +251,10 @@ Visualization Manager:
         Value: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Target Frame: base_link
+      Target Frame: map
       Value: Orbit (rviz_default_plugins)
-      Distance: 12.0
-      Pitch: 0.65
+      Distance: 18.0
+      Pitch: 0.9
       Yaw: 0.8
       Focal Point:
         X: 0.0
@@ -163,7 +267,6 @@ Window Geometry:
   Height: 1495
   Hide Left Dock: false
   Hide Right Dock: false
-  QMainWindow State: 000000ff00000000fd0000000100000000000003b400000581fc0200000002fb000000100044006900730070006c006100790073010000003b00000356000000c700fffffffb0000000a00560069006500770073010000039700000225000000a000ffffff0000063a0000058100000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Views:
     collapsed: false
   Width: 2548

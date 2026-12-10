@@ -18,7 +18,7 @@ def active():
         return True
     try:
         result = subprocess.run(['wsl.exe','-d','Ubuntu-24.04','--exec','docker','inspect',
-            '--format','{{.State.Running}}','adtoolbox-real-rviz'],capture_output=True,text=True,timeout=5,
+            '--format','{{.State.Running}}','adtoolbox-real-rviz'],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=5,
             creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         return result.returncode == 0 and result.stdout.strip() == 'true'
     except (OSError,subprocess.TimeoutExpired):
@@ -78,4 +78,4 @@ while kill -0 "$pid" 2>/dev/null && [[ ! -f "$1/stop" ]]; do sleep .2; done
                 linux(runtime / 'run.sh'), linux(runtime), linux(ROOT / 'autoware/real/real.rviz')],
                 stdout=output, stderr=subprocess.STDOUT,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        return '已打开实车 RViz：Humble / Domain 0 直接订阅域控，无数据桥'
+        return '已提交 RViz 启动；请确认图形窗口显示，进程运行不代表窗口可见'

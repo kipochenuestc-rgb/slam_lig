@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 mutex=threading.Lock()
 job={'state':'idle'}
-SERVERS='106.55.184.199 203.107.6.88'
+SERVERS='106.55.184.199'
 
 
 def run(args,timeout=12):
@@ -68,7 +68,7 @@ def synchronize():
         if not path.exists():raise RuntimeError('Windows 授权取消或校时脚本未完成')
         report=json.loads(path.read_text(encoding='utf-8-sig'))
         steps.append({'device':'Windows','message':report.get('error') or report.get('resync','已提交校时')})
-        config='[Time]\nNTP='+SERVERS+'\nPollIntervalMinSec=16\nPollIntervalMaxSec=64\n'
+        config='[Time]\nNTP='+SERVERS+'\nFallbackNTP=\nPollIntervalMinSec=16\nPollIntervalMaxSec=64\n'
         import shlex
         run(['wsl.exe','-d','Ubuntu-24.04','-u','root','--exec','bash','-c',
              'mkdir -p /etc/systemd/timesyncd.conf.d; printf %s '+shlex.quote(config)+
@@ -78,6 +78,9 @@ def synchronize():
         try:
             code,out,err=remote(client,
                 'bash -c '+shlex.quote('set -e; systemctl stop ntp; trap "systemctl start ntp" EXIT; '
+                    'cp -n /etc/ntp.conf /etc/ntp.conf.adtoolbox-backup; '
+                    "sed -i -E '/^[[:space:]]*(pool|server|peer)[[:space:]]/d' /etc/ntp.conf; "
+                    "printf '\\nserver "+SERVERS+" iburst minpoll 4 maxpoll 6\\n' >> /etc/ntp.conf; "
                     'timeout 15 ntpdate -u '+SERVERS))
             if code:raise RuntimeError('域控校时失败：'+(err or out)[-500:])
             steps.append({'device':'域控','message':out.strip()})

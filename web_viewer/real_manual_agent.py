@@ -13,8 +13,8 @@ def command(values):
             or not math.isfinite(velocity) or not math.isfinite(steering)
             or abs(velocity) > 0.3 or abs(steering) > 0.6):
         raise ValueError('速度或转角超限')
-    # 差速底盘：以域控配置的 0.27m 等效轴距换算 yaw rate。
-    return float(velocity), max(-0.8, min(0.8, velocity * math.tan(steering) / 0.27))
+    # 定制底盘协议：linear.x 为 m/s，angular.z 为前轮转角 rad，左转为正。
+    return float(velocity), float(steering)
 
 
 def main():

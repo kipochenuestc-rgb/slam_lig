@@ -19,12 +19,12 @@ class RealStackTests(unittest.TestCase):
     def test_twist_conversion_bounds_and_invalid_numbers(self):
         module=load('real_control','control_adapter.py')
         config=json.loads((ROOT/'autoware/real/vehicle.json').read_text())
-        self.assertEqual(module.to_twist(0.,.6,config),(0.,0.))
+        self.assertEqual(module.to_twist(0.,.6,config),(0.,.6))
         speed,yaw=module.to_twist(1.,1.,config)
-        self.assertLessEqual(speed,.3);self.assertLessEqual(abs(yaw),.8)
+        self.assertEqual(speed,.3);self.assertEqual(yaw,.6)
         import math
-        self.assertAlmostEqual(yaw/speed,math.tan(config['max_steer_angle'])/config['wheel_base'])
-        self.assertEqual(module.to_twist(-1.,.1,config),(0.,0.))
+        self.assertEqual(module.to_twist(.2,-.3,config),(.2,-.3))
+        self.assertEqual(module.to_twist(-1.,.1,config),(0.,.1))
         for value in (float('nan'),float('inf')):
             with self.assertRaises(ValueError):module.to_twist(value,0.,config)
 

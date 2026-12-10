@@ -57,4 +57,12 @@ def operate(action):
            '-v', source+':/project', '--entrypoint', 'bash',
            'adtoolbox/autoware-humble:local', '/project/docker/entrypoint.sh',
            'python3', '-u', '/project/web_viewer/real_obstacle_guard.py')
-    return 'Docker 障碍停车节点已提交启动，保持停车锁定；请检查点云、TF 和底盘反馈'
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        current = status()
+        if not current['running']:
+            raise RuntimeError('障碍停车容器启动后退出：' + docker('logs', '--tail', '30', NAME))
+        if current.get('health'):
+            return 'Docker 障碍停车节点已运行；' + current['message']
+        time.sleep(.2)
+    raise RuntimeError('障碍停车容器已启动，但尚未收到节点健康状态；请查看日志')

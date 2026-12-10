@@ -32,8 +32,8 @@ def docker(*args):
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout).strip()[-1500:])
-    return result.stdout.strip()
+        raise RuntimeError((result.stderr or result.stdout or 'Docker 命令执行失败，未返回错误详情').strip()[-1500:])
+    return (result.stdout or '').strip()
 
 
 def status():
@@ -43,7 +43,7 @@ def status():
         return {'running': False, 'message': '定位容器不可用，请检查 Docker'}
     result = {'running': running, 'message': '定位进程运行，等待有效定位' if running else '定位未启动'}
     if running:
-        for filename in ('pose', 'quality', 'input_error'):
+        for filename in ('pose', 'quality', 'input_error', 'gnss_status'):
             try:
                 value = json.loads((RUNTIME / (filename + '.json')).read_text(encoding='utf-8'))
                 if time.time() - value.get('received_at', 0) < 5:
@@ -51,6 +51,10 @@ def status():
             except (OSError, ValueError):
                 pass
         quality = result.get('quality', {})
+        if 'waiting_current_prior' in quality.get('rejection_reasons',[]):
+            gnss=result.get('gnss_status',{})
+            result['message'] = ('GNSS 已自动触发定位，等待 NDT 匹配确认' if gnss.get('valid') else
+                '等待有效 GNSS 自动初始化：'+gnss.get('reason','尚未收到有效 GNSS 数据'))
         if result.get('pose') and quality.get('accepted') and quality.get('initialized'):
             result['message'] = '定位输出更新中，NDT 已接受匹配'
         if result.get('input_error'):

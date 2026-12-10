@@ -3,7 +3,7 @@ $resultFile = Join-Path $PSScriptRoot '..\runs\windows-time-sync.json'
 try {
     Set-Service -Name W32Time -StartupType Automatic
     Start-Service -Name W32Time
-    $config = & w32tm /config '/manualpeerlist:106.55.184.199,0x8 203.107.6.88,0x8' /syncfromflags:manual /update 2>&1
+    $config = & w32tm /config '/manualpeerlist:106.55.184.199,0x8' /syncfromflags:manual /update 2>&1
     if ($LASTEXITCODE -ne 0) { throw ($config -join "`n") }
     Restart-Service -Name W32Time
     $sync = & w32tm /resync /rediscover 2>&1

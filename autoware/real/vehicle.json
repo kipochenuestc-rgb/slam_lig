@@ -1,9 +1,9 @@
 {
   "kinematic_model": "ackermann",
-  "dimensions_verified": false,
+  "dimensions_verified": true,
   "drawing_verified_fields": ["wheel_base", "wheel_tread"],
   "units": {"length":"m", "angle":"rad", "velocity":"m/s", "angular_velocity":"rad/s"},
-  "source": "User chassis drawing: axle center distance 684.94 mm, wheel center track 570 mm. Other dimensions and physical steering mechanism remain to be verified; 116 mm callout not assigned.",
+  "source": "User accepted these values for provisional closed-course testing. Only wheel_base and wheel_tread are drawing verified; remaining values are test assumptions, not measured dimensions.",
   "wheel_base": 0.68494,
   "wheel_tread": 0.57,
   "wheel_radius": 0.133,

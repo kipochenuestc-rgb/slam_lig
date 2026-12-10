@@ -22,7 +22,7 @@ class RealSystemPanel extends HTMLElement {
       <button id="time-check">检查时间同步情况</button><button id="time-sync">时间同步</button>
       <p>时间同步使用互联网 NTP；Windows 校时可能弹出管理员授权窗口。请在车辆停止时执行。</p>
       <div id="time-result" role="status">尚未检查时间同步</div>
-    </section><section id="real-vehicle"><h2>实车参数</h2>
+    </section><section><h2>路径规划状态</h2><p id="planning-state" role="status" aria-live="polite">正在读取规划状态…</p><code id="planning-goal"></code><p>在 RViz 设置终点后自动更新；规划成功不代表已启用自动行驶。</p></section><section id="real-vehicle"><h2>实车参数</h2>
     <label>载入参数 JSON <input type="file" accept=".json,application/json"></label><button>下载当前配置</button>
     <p>阿克曼车型：前轮转向、后轮保持直行。长度 m；速度 m/s；角度 rad（同时显示 °）；角速度 rad/s。轴距指前后车轴中心距离。</p>
     <div style="display:flex;flex-wrap:wrap;gap:20px"><div style="flex:1;min-width:300px"><canvas style="width:100%;height:330px"></canvas><label>前轮中心转向预览 / ° <input type="range" min="-34" max="34" step="1" value="0"></label></div>
@@ -48,8 +48,41 @@ class RealSystemPanel extends HTMLElement {
     hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=()=>this.releaseManual();
     this.onBlur=()=>this.releaseManual();this.onVisibility=()=>{if(document.hidden)this.releaseManual();};
     window.addEventListener('blur',this.onBlur);document.addEventListener('visibilitychange',this.onVisibility);
+    const planningSection=this.querySelector('#planning-state').parentElement;
+    const controls=document.createElement('div');
+    controls.innerHTML='<button id="auto-start" disabled>启用自动行驶</button><button id="auto-stop" class="stop">停止自动行驶</button><p id="auto-state" role="status" aria-live="polite">自动行驶状态读取中…</p>';
+    planningSection.append(controls);
+    this.querySelector('#auto-start').onclick=()=>this.autonomous('start');
+    this.querySelector('#auto-stop').onclick=()=>this.autonomous('stop');
     this.load(false);
+    this.pollPlanning();
     setupRealVehicle(this).then(cleanup=>{if(this.isConnected)this.vehicleCleanup=cleanup;else cleanup();});
+  }
+  async autonomous(action){
+    this.autoBusy=true;this.querySelector('#auto-start').disabled=true;
+    const output=this.querySelector('#auto-state');output.textContent=action==='start'?'正在启用自动行驶…':'正在停止自动行驶…';
+    try{
+      const result=await this.request(`/api/real-system/autonomous/${action}`,{method:'POST'},12000);
+      output.textContent=result.message;output.className='ok';
+    }catch(error){output.textContent=error.message;output.className='bad';}
+    finally{this.autoBusy=false;}
+  }
+  async pollPlanning(){
+    try{
+      const data=await this.request('/api/real-system/planning-status',{},4000);
+      if(!this.isConnected)return;
+      const state=this.querySelector('#planning-state');
+      const labels={idle:'等待终点',planning:'规划中',success:'规划成功',failed:'规划失败',timeout:'规划超时',unknown:'状态未知'};
+      state.textContent=`${labels[data.state]||'状态未知'}：${data.message}`;
+      state.className=data.state==='success'?'ok':['failed','timeout'].includes(data.state)?'bad':'warn';
+      this.querySelector('#planning-goal').textContent=data.goal?`目标（map / m）：X=${data.goal.x.toFixed(2)}，Y=${data.goal.y.toFixed(2)}，Z=${data.goal.z.toFixed(2)}`:'';
+      this.querySelector('#auto-start').disabled=this.autoBusy||data.state!=='success'||!data.inputs_ready||data.autonomous_enabled===true;
+      if(!this.autoBusy&&this.lastAutoEnabled!==data.autonomous_enabled){
+        this.querySelector('#auto-state').textContent=data.autonomous_enabled===true?'自动行驶已启用':data.autonomous_enabled===false?'自动行驶未启用':'自动行驶状态未知';
+        this.lastAutoEnabled=data.autonomous_enabled;
+      }
+    }catch(error){if(this.isConnected){const state=this.querySelector('#planning-state');state.textContent='规划状态获取失败：'+error.message;state.className='bad';}}
+    finally{if(this.isConnected)this.planningTimer=setTimeout(()=>this.pollPlanning(),1000);}
   }
   async timeAction(action){
     const output=this.querySelector('#time-result');
@@ -177,7 +210,12 @@ class RealSystemPanel extends HTMLElement {
       }
       if(action==='logs')notice.textContent='日志已显示';
     }catch(error){notice.textContent=error.message;}
-    finally{clearInterval(progress);for(const [button,disabled] of previous)if(button.isConnected)button.disabled=disabled;}
+    finally{
+      clearInterval(progress);
+      for(const [button,disabled] of previous)if(button.isConnected)button.disabled=disabled;
+      // load() 可能在操作期间记录到临时禁用状态，健康检查始终允许重新执行。
+      const probe=this.querySelector('#probe');if(probe)probe.disabled=false;
+    }
   }
   connectManual(){
     if(this.socket)return;
@@ -200,6 +238,6 @@ class RealSystemPanel extends HTMLElement {
     if(socket){socket.onclose=null;socket.close();}this.querySelector('#hold').disabled=true;
     if(message)this.querySelector('#manual-state').textContent='已停车并断开。';
   }
-  disconnectedCallback(){this.vehicleCleanup?.();this.disconnectManual();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);}
+  disconnectedCallback(){clearTimeout(this.planningTimer);this.vehicleCleanup?.();this.disconnectManual();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);}
 }
 customElements.define('real-system-panel',RealSystemPanel);

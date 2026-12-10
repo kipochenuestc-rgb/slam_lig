@@ -32,9 +32,10 @@ class Controls(unittest.TestCase):
         self.headers = {'origin': 'http://testserver'}
 
     def test_command_bounds_and_kinematics(self):
-        self.assertEqual(command({'velocity': 0, 'steering': .6}), (0, 0))
+        self.assertEqual(command({'velocity': 0, 'steering': .6}), (0, .6))
         v, w = command({'velocity': .2, 'steering': .3})
-        self.assertAlmostEqual(w, .2 * math.tan(.3) / .27)
+        self.assertEqual((v,w),(.2,.3))
+        self.assertEqual(command({'velocity': .2, 'steering': -.3}),(.2,-.3))
         for value in (True, float('nan'), float('inf'), .31, '0.1'):
             with self.assertRaises(ValueError):
                 command({'velocity': value})
@@ -87,6 +88,25 @@ class Controls(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         operation.assert_called_once_with('start')
         connect.assert_not_called()
+
+    def test_obstacle_start_accepts_absent_old_service(self):
+        with patch.object(system, 'connect'), \
+             patch.object(system, 'remote', return_value=(0, '', '')) as remote, \
+             patch.object(system.real_obstacle_docker, 'operate', return_value='running') as operation:
+            response = self.client.post('/api/real-system/obstacle_stop/start', headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        command = remote.call_args.args[1]
+        self.assertIn('not-found', command)
+        self.assertIn("pgrep -f '[r]eal_obstacle_guard.py'", command)
+        operation.assert_called_once_with('start')
+
+    def test_obstacle_start_rejects_remaining_board_process(self):
+        with patch.object(system, 'connect'), \
+             patch.object(system, 'remote', return_value=(1, '', 'old process still running')), \
+             patch.object(system.real_obstacle_docker, 'operate') as operation:
+            response = self.client.post('/api/real-system/obstacle_stop/start', headers=self.headers)
+        self.assertEqual(response.status_code, 502)
+        operation.assert_not_called()
 
     def test_localization_rejects_cross_origin(self):
         with patch.object(system.real_localization, 'operate') as operation:

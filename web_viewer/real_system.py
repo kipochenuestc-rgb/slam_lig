@@ -219,6 +219,48 @@ def status():
             "note": "地图、规划、控制、定位、障碍停车均使用 Humble Docker；自动行驶默认关闭，节点运行不代表定位和数据就绪。"}
 
 
+@router.get('/planning-status')
+def planning_status():
+    """只读取遥测文件，页面轮询不触发 Docker 或域控查询。"""
+    try:
+        data=json.loads((real_localization.ROOT/'runs/real-stack/planning.json').read_text(encoding='utf-8'))
+        age=time.time()-data['received_at']
+        if not -1<=age<3:
+            return {'state':'unknown','message':'规划状态已超过 3 秒未更新，节点可能停止或通信中断，不能确认规划结果'}
+        return {**data.get('planning',{'state':'unknown','message':'规划节点尚未加载状态反馈更新，请重新启动规划模块'}),
+                'autonomous_enabled':bool(data.get('enabled')),'inputs_ready':bool(data.get('ready'))}
+    except (OSError,ValueError,KeyError):
+        return {'state':'unknown','message':'尚未收到规划状态，请确认规划模块已启动'}
+
+
+@router.post('/autonomous/{action}')
+def autonomous_action(action: str, request: Request):
+    same_origin(request)
+    if action not in {'start','stop'}:raise HTTPException(400,'未知自动行驶操作')
+    if action=='start':
+        if manual_lock.locked():raise HTTPException(409,'请先断开手动控制')
+        state=planning_status()
+        if state.get('state')!='success':raise HTTPException(409,'尚无已确认成功的规划轨迹：'+state.get('message','状态未知'))
+        if not state.get('inputs_ready'):raise HTTPException(409,'定位或底盘反馈未就绪')
+    try:
+        output=real_localization.docker('exec','-e','ADTOOLBOX_PROFILE=localization',
+            'adtoolbox-real-planning','bash','/project/docker/entrypoint.sh',
+            'python3','/project/autoware/real/set_autonomous.py',action)
+        if output:
+            result=json.loads(output.splitlines()[-1])
+        else:
+            state=planning_status()
+            expected=action=='start'
+            if state.get('autonomous_enabled') is expected:
+                result={'success':True,'message':'自动行驶已启用（实时状态确认）' if expected else '自动行驶已停止（实时状态确认）'}
+            else:
+                raise RuntimeError('命令未返回结果，实时状态也未确认，请检查自动行驶状态')
+    except Exception as exc:
+        raise HTTPException(502,'自动行驶操作未确认：'+str(exc)[:500]) from exc
+    if not result.get('success'):raise HTTPException(409,result.get('message','自动控制服务拒绝请求'))
+    return result
+
+
 @router.get('/time/status')
 def time_status():
     return dict(real_time.job)
@@ -498,9 +540,19 @@ def operate(module: str, action: str, request: Request, *, _client=None, _nodes=
                 # 先退出域控旧实例，避免两个 /cmd_vel 发布器同时运行。
                 client = connect()
                 try:
-                    code, _, _ = remote(client, 'systemctl stop adtoolbox-real-obstacle-stop.service')
+                    code, _, detail = remote(client, '''
+unit=adtoolbox-real-obstacle-stop.service
+state=$(systemctl show "$unit" -p LoadState --value) || exit 1
+if [ "$state" != not-found ]; then
+    systemctl stop "$unit" || exit 1
+fi
+if pgrep -f '[r]eal_obstacle_guard.py' >/dev/null; then
+    echo '域控仍有障碍停车进程运行' >&2
+    exit 1
+fi
+''')
                     if code:
-                        raise RuntimeError('域控旧障碍节点停止失败，未启动 Docker 实例')
+                        raise RuntimeError('无法确认域控旧障碍节点已停止，未启动 Docker 实例：'+detail[:500])
                 finally:
                     client.close()
             return {'message': real_obstacle_docker.operate(action)}

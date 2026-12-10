@@ -20,14 +20,8 @@ def to_twist(velocity,steer,config):
     steer=max(-config['max_steer_angle'],min(config['max_steer_angle'],steer))
     if config.get('kinematic_model','ackermann') != 'ackermann':
         raise ValueError('控制转换只支持阿克曼车型')
-    wheel_base=config['wheel_base']
-    if not math.isfinite(wheel_base) or wheel_base<=0:
-        raise ValueError('真实轴距必须大于零')
-    curvature=math.tan(steer)/wheel_base
-    # 角速度超限时降低车速，保留目标曲率，不能仅裁剪 yaw 改变转弯半径。
-    if abs(curvature)>1e-9:
-        velocity=min(velocity,config['max_yaw_rate']/abs(curvature))
-    return velocity,velocity*curvature
+    # 定制底盘 Twist 协议：angular.z 是前轮转角 rad，左转为正。
+    return velocity,steer
 
 
 class ControlAdapter(Node):
@@ -84,8 +78,11 @@ class ControlAdapter(Node):
             self.destroy_publisher(self.output);self.output=None
         self.was_enabled=active
         dest=Path('/project/runs/real-stack/control.json');tmp=dest.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'received_at':time.time(),'active':bool(active),'ready':bool(fresh and not self.blocked),
-            'message':'自动控制输出中' if active else '禁止行驶，等待显式启用及有效输入'}));tmp.replace(dest)
+        try:
+            tmp.write_text(json.dumps({'received_at':time.time(),'active':bool(active),'ready':bool(fresh and not self.blocked),
+                'message':'自动控制输出中' if active else '禁止行驶，等待显式启用及有效输入'}));tmp.replace(dest)
+        except OSError as exc:
+            self.get_logger().warning(f'控制状态文件暂时不可写: {exc}',throttle_duration_sec=10.)
 
 
 if __name__=='__main__':

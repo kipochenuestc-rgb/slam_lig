@@ -14,22 +14,29 @@
 iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:10px 20px;margin:0;background:#fff2cc}
 @media(max-width:900px){.map-picker{grid-template-columns:minmax(0,1fr) 190px}.map-picker label{grid-column:1/-1}.map-picker .load-map{grid-column:1;justify-self:end;width:132px}.map-picker button:not(.load-map){grid-column:2}.map-picker span{grid-column:1/-1}.directory-picker{grid-template-columns:auto minmax(0,1fr) auto auto}.directory-picker small{grid-column:1/-1}}
 @media(max-width:620px){.bar{padding:10px 14px;column-gap:14px}.map-picker{grid-template-columns:1fr 1fr;gap:8px}.map-picker label{grid-column:1/-1;display:grid;gap:5px}.map-picker .load-map,.map-picker button:not(.load-map){grid-column:auto;justify-self:stretch;width:auto}.map-picker span{grid-column:1/-1}.directory-picker{grid-template-columns:1fr 1fr;padding:12px 14px}.directory-picker label,.directory-picker input,.directory-picker small{grid-column:1/-1}}
-</style><link rel="stylesheet" href="/workspace.css"></head><body><div id="studio">
+</style><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/app-theme.css"></head><body><div id="studio">
+<div class="workbench-title"><img src="/adtoolbox.svg" width="20" height="20" alt=""><strong>ADToolBox</strong><span class="workspace-caption">自动驾驶工作台</span></div>
+
 <header class="bar"><span class="brand"><img src="/adtoolbox.svg" width="24" height="24" alt=""> ADToolBox</span><nav aria-label="工作区">
 <a-button type="text" @click="goMapping" :aria-pressed="page==='mapping'"><radar-chart-outlined></radar-chart-outlined> 离线建图</a-button>
-<a-button type="text" @click="goAtlas(false)" :aria-pressed="page==='atlas'"><environment-outlined></environment-outlined> 高德投影</a-button>
-<a-button type="text" @click="goPointcloud" :aria-pressed="page==='pointcloud'"><dot-chart-outlined></dot-chart-outlined> 点云视图</a-button>
+<a-button type="text" @click="goPointcloud" :aria-pressed="page==='pointcloud'||page==='atlas'"><dot-chart-outlined></dot-chart-outlined> 地图查看</a-button>
 <a-button type="text" @click="page='localization'; notice=''; localizationOpened=true" :aria-pressed="page==='localization'"><aim-outlined></aim-outlined> 定位</a-button>
 <a-button type="text" @click="page='simulation'; notice=''" :aria-pressed="page==='simulation'"><car-outlined aria-hidden="true"></car-outlined> 规划仿真</a-button>
-<a-button type="text" @click="openVehiclePage" :aria-pressed="page==='vehicle'"><api-outlined aria-hidden="true"></api-outlined> 域控连接</a-button>
+<a-button type="text" @click="openVehiclePage"><api-outlined aria-hidden="true"></api-outlined> 域控连接</a-button>
 <a-button type="text" @click="page='real-system'; notice=''" :aria-pressed="page==='real-system'"><car-outlined aria-hidden="true"></car-outlined> 实车系统</a-button>
+<a-button type="text" @click="page='navigation-edit'" :aria-pressed="page==='navigation-edit'"><edit-outlined></edit-outlined> 地图编辑</a-button>
+<a-button type="text" @click="openNavigation" :aria-pressed="page==='navigation'"><compass-outlined></compass-outlined> 导航</a-button>
+<a-button type="text" @click="openTasks" :aria-pressed="page==='navigation-tasks'"><ordered-list-outlined></ordered-list-outlined> 任务</a-button>
 <a-button type="text" @click="page='docker'; notice=''" :aria-pressed="page==='docker'"><code aria-hidden="true">&gt;_</code> 本地 Docker</a-button>
 <a href="https://tools.tier4.jp/vector_map_builder_ll2/" @click="openVectorEditor"><export-outlined></export-outlined> 矢量地图编辑</a></nav></header>
-<main class="studio-content">
+<main class="studio-content"><div class="editor-tabs" role="navigation" aria-label="当前工作区"><span class="editor-tab"><span class="tab-dot"></span>{{pageTitle}}</span><span class="workbench-breadcrumb">ADToolBox / {{pageTitle}}</span></div>
+<iframe v-if="page==='navigation-edit'" title="编辑导航地图" src="/navigation.html?mode=edit"></iframe>
+<iframe v-if="navigationOpened" v-show="page==='navigation'" ref="navigation" title="导航" src="/navigation.html?mode=navigation" @load="navigationFrameLoaded"></iframe>
+<iframe v-if="tasksOpened" v-show="page==='navigation-tasks'" ref="tasks" title="任务" src="/navigation.html?mode=tasks" @load="tasksFrameLoaded"></iframe>
 <iframe v-if="page==='docker'" title="本地 Docker" src="/docker.html"></iframe>
 <real-system-panel v-if="page==='real-system'"></real-system-panel>
 <simulation-panel v-if="page==='simulation'"></simulation-panel>
-<section v-show="page==='vehicle'" class="vehicle-session">
+<teleport v-if="page==='real-system'" to="#real-connection-content" defer><section class="vehicle-session">
   <div class="vehicle-panel">
     <div><h1>实车会话</h1><p>车辆 Wi-Fi <strong>{{vehicleSsid}}</strong> · 域控 <strong>{{vehicleHost}}</strong></p></div>
     <div class="vehicle-controls" :inert="vehicleProfileLoading">
@@ -57,12 +64,12 @@ iframe{flex:1;width:100%;border:0;background:white;min-height:0}.notice{padding:
   </aside>
   <iframe v-if="sshUrl" :key="sshUrl" ref="ssh" class="vehicle-web" :src="sshUrl" title="交互式 SSH 终端"></iframe>
   <iframe v-if="vehicleUrl" class="vehicle-web" :src="vehicleUrl" sandbox="allow-forms allow-scripts allow-same-origin" title="实车 Web 登录"></iframe>
-</section>
-<div v-if="page==='atlas' || page==='pointcloud'" class="map-picker"><label>选择地图<select v-model="selected"><option v-for="item in datasets" :value="item.id" :key="item.id">{{item.label}}</option></select></label><button class="load-map" @click="loadSelected" :disabled="!selected || loaded===selected">载入地图</button><button v-if="page==='atlas'" @click="browseMap">打开地图文件夹…</button><span v-if="loaded && page==='atlas'">显示中：{{labelFor(loaded)}}</span></div>
-<div v-if="page==='atlas' && showDirectoryInput" class="directory-picker"><label for="map-directory">地图目录</label><input id="map-directory" v-model="folderPath" @keydown.enter.prevent="importMapFolder()" placeholder="D:\maps\autoware_map"><button @click="importMapFolder()">导入并载入</button><button class="cancel" @click="cancelDirectoryInput()">取消</button><small>选择包含 pointcloud_map.pcd 和 map_projector_info.yaml 的 Autoware 地图文件夹。</small></div>
+</section></teleport>
+<div v-if="page==='atlas' || page==='pointcloud'" class="map-picker"><label>选择地图<select v-model="selected"><option v-for="item in datasets" :value="item.id" :key="item.id">{{item.label}}</option></select></label><button class="load-map" @click="loadSelected" :disabled="!selected || loaded===selected">载入地图</button><button @click="browseMap">打开地图文件夹…</button><button @click="page='pointcloud'; pointcloudOpened=true" :aria-pressed="page==='pointcloud'">3D 点云</button><button @click="goAtlas(false)" :disabled="!loaded" :aria-pressed="page==='atlas'">高德投影</button><span v-if="loaded">显示中：{{labelFor(loaded)}}</span></div>
+<dialog ref="mapDirectoryDialog" class="map-directory-dialog" aria-labelledby="map-directory-title" @cancel="cancelDirectoryInput()"><h2 id="map-directory-title">打开地图文件夹</h2><p>选择包含 pointcloud_map.pcd 和 map_projector_info.yaml 的 Autoware 地图文件夹。</p><form @submit.prevent="importMapFolder()"><label for="map-directory">地图目录</label><div class="directory-path-row"><input id="map-directory" v-model="folderPath" placeholder="D:\maps\autoware_map" required><button v-if="directoryPickerAvailable" type="button" @click="chooseMapDirectory">选择文件夹…</button></div><p v-if="directoryError" class="directory-error" role="alert">{{directoryError}}</p><div class="dialog-actions"><button type="button" @click="cancelDirectoryInput()" :disabled="directoryBusy">取消</button><button type="submit" :disabled="directoryBusy">{{directoryBusy?'正在载入…':'导入并载入'}}</button></div></form></dialog>
 <p v-if="notice" role="status" class="notice">{{notice}}</p>
 <iframe ref="mapping" v-show="page==='mapping'" title="离线建图" src="/mapping.html" @load="wireMapping"></iframe>
 <iframe v-if="atlasUrl" v-show="page==='atlas'" title="高德点云投影" :src="atlasUrl" @load="wireAtlas"></iframe>
 <iframe v-if="pointcloudUrl" v-show="page==='pointcloud'" title="3D 点云视图" :src="pointcloudUrl"></iframe>
 <iframe v-if="localizationOpened" v-show="page==='localization'" title="定位回放" src="/localization.html"></iframe>
-</main></div><script src="/vendor/studio.bundle.js"></script><script type="module" src="/simulation.js"></script><script type="module" src="/real-system.js"></script></body></html>
+</main><footer class="workbench-status" aria-label="应用状态"><span class="status-ip" :title="hostIps.join(' / ')">主机 IP：{{hostIps.join(' / ') || '读取中'}}</span><span class="status-remote" title="电脑端工作区">&gt;&lt;</span><span :data-state="backendState" :title="backendDetail">● 服务{{backendState==='online'?'已连接':backendState==='offline'?'不可用':'检查中'}}</span><span class="status-feedback" role="status" aria-live="polite" :title="shellStatus">{{shellStatus}}</span><span class="status-map" :title="statusMapLabel">地图：{{statusMapLabel}}</span><span class="status-network" :title="networkStatus">域控网络：{{networkStatus}}</span><span>{{pageTitle}}</span><time>{{clockText}}</time></footer></div><script src="/vendor/studio.bundle.js"></script><script type="module" src="/simulation.js"></script><script type="module" src="/real-system.js"></script></body></html>

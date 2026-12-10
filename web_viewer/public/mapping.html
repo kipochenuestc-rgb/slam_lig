@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线建图 · ADToolBox</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/workspace.css"><link rel="icon" type="image/svg+xml" href="/adtoolbox.svg"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线建图 · ADToolBox</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/workspace.css"><link rel="icon" type="image/svg+xml" href="/adtoolbox.svg"><link rel="stylesheet" href="/app-theme.css"></head>
 <body class="mapping-page"><main>  <section id="mapping-panel" aria-labelledby="mapping-title">
     <div class="mapping-heading flex flex-wrap items-center gap-3"><div><h1 id="mapping-title">离线建图</h1><p>激光雷达 · IMU · GNSS · Humble Docker</p></div><a href="./?view=local" class="button secondary">点云地图 →</a><a class="button secondary standalone-editor" href="https://tools.tier4.jp/vector_map_builder_ll2/">矢量地图编辑 ↗</a></div>
 <div class="mapping-workspace">
     <section class="workspace-card mapping-columns" aria-labelledby="bag-title"><div>
       <h2 id="bag-title"><label for="dir">输入 ROS 2 bag</label></h2><p>选择包含 metadata.yaml 的目录，或粘贴本机目录路径。</p>
       <form id="browse"><input type="text" id="dir" required aria-label="bag 目录路径"><button class="button secondary">打开目录</button></form>
-      <button id="up" class="text-button">↑ 上一级</button><div id="folders"></div><p id="selection" role="status"></p>
+      <button id="up" class="text-button">↑ 上一级</button><div id="folders" hidden></div><p id="selection" role="status"></p>
     </div><div class="mapping-task">
       <div class="rate-control"><label for="rate">回放倍率 <output id="rate-value" for="rate">1×</output></label>
       <input id="rate" type="range" min="0.5" max="4" step="0.25" value="1">

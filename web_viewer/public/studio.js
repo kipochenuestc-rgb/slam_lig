@@ -1,15 +1,24 @@
+// Native desktop windows already provide the application title and icon.
+const applyDesktopChrome=()=>document.documentElement.classList.add('native-desktop');
+if(window.pywebview?.api||new URLSearchParams(location.search).get('desktop')==='1')applyDesktopChrome();
+window.addEventListener('pywebviewready',applyDesktopChrome,{once:true});
 const openLocalization = new URLSearchParams(location.search).get('tab') === 'localization';
-import {createApp} from 'vue';
+import {createApp, nextTick} from 'vue';
 import Button from 'ant-design-vue/es/button';
-import { RadarChartOutlined, EnvironmentOutlined, DotChartOutlined, AimOutlined, CarOutlined, ApiOutlined, ExportOutlined } from '@ant-design/icons-vue';
+import { RadarChartOutlined, EnvironmentOutlined, DotChartOutlined, AimOutlined, CarOutlined, ApiOutlined, ExportOutlined, EditOutlined, CompassOutlined, OrderedListOutlined } from '@ant-design/icons-vue';
 createApp({
-  data: () => ({page:openLocalization ? 'localization' : 'mapping', localizationOpened:openLocalization, pointcloudOpened:false, atlasOpened:false, selected:'', loaded:'', datasets:[], notice:'', showDirectoryInput:false, folderPath:'', vehicleHost:'192.168.10.5', vehicleMode:'ssh', vehicleUser:'root', vehicleScheme:'https', vehicleUrl:'', sshUrl:'', sshSerial:0, vehicleOpened:false, vehicleProfileLoading:false, spaceLogin:null, networkStatus:'尚未检查', vehicleSessionStatus:'未启动', vehicleSsid:'@SSID-86F8', wifiPassword:'', wifiControlsVisible:false, wifiConnecting:false}),
+  data: () => ({hostIps:[],backendState:'checking',backendDetail:'正在检查 Web 服务',shellStatus:'就绪',navigationMapLabel:'',clockText:'',page:openLocalization ? 'localization' : 'mapping', localizationOpened:openLocalization,navigationOpened:false,tasksOpened:false, pointcloudOpened:false, atlasOpened:false, selected:'', loaded:'', datasets:[], notice:'', directoryError:'',directoryBusy:false,directoryPickerAvailable:false, folderPath:'', vehicleHost:'192.168.10.5', vehicleMode:'ssh', vehicleUser:'root', vehicleScheme:'https', vehicleUrl:'', sshUrl:'', sshSerial:0, vehicleOpened:false, vehicleProfileLoading:false, spaceLogin:null, networkStatus:'尚未检查', vehicleSessionStatus:'未启动', vehicleSsid:'@SSID-86F8', wifiPassword:'', wifiControlsVisible:false, wifiConnecting:false}),
   mounted() {
+    this.setupWorkbench();
+    window.addEventListener('real-connection-open', this.openVehiclePage);
     window.addEventListener('message', this.terminalMessage);
     fetch('/api/default-paths').then(r=>r.json()).then(paths=>{if (!this.folderPath) this.folderPath=paths.maps;}).catch(()=>{});
   },
-  beforeUnmount() { window.removeEventListener('message', this.terminalMessage); },
+  beforeUnmount() { clearInterval(this.workbenchTimer);this.workbenchObserver?.disconnect();this.workbenchController?.abort();window.removeEventListener('online',this.checkBackend);window.removeEventListener('offline',this.checkBackend); window.removeEventListener('message', this.terminalMessage); },
+  watch:{page(){this.shellStatus='就绪';}},
   computed: {
+    statusMapLabel(){return this.page.startsWith('navigation')?(this.navigationMapLabel||'未选择'):(this.loaded?this.labelFor(this.loaded):'未选择');},
+    pageTitle(){return {'mapping':'离线建图','atlas':'地图查看','pointcloud':'地图查看','localization':'定位','simulation':'规划仿真','real-system':'实车系统','navigation-edit':'编辑地图','navigation':'导航','navigation-tasks':'任务','docker':'本地 Docker'}[this.page]||'工作区';},
     atlasUrl() {
       return this.atlasOpened && this.loaded ? '/atlas/' + encodeURIComponent(this.loaded) + '/index.html?view=satellite' : '';
     },
@@ -18,7 +27,57 @@ createApp({
     }
   },
   methods: {
+    async openNavigation(){
+      this.page='navigation';this.navigationOpened=true;
+      await nextTick();this.$refs.navigation?.contentWindow?.postMessage({type:'navigation-open'},location.origin);
+    },
+    async openTasks(){
+      this.page='navigation-tasks';this.tasksOpened=true;
+      await nextTick();this.$refs.tasks?.contentWindow?.postMessage({type:'tasks-open'},location.origin);
+    },
+    tasksFrameLoaded(){this.$refs.tasks?.contentWindow?.postMessage({type:'tasks-open'},location.origin);},
+    navigationFrameLoaded(){this.$refs.navigation?.contentWindow?.postMessage({type:'navigation-open'},location.origin);},
+
+    setupWorkbench(){
+      this.checkBackend();this.refreshHostIps();
+      this.workbenchTimer=setInterval(()=>{this.clockText=new Date().toLocaleTimeString('zh-CN',{hour12:false});if(++this.backendTick%15===0){this.checkBackend();this.refreshHostIps();}},1000);
+      this.backendTick=0;this.clockText=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+      window.addEventListener('online',this.checkBackend);window.addEventListener('offline',this.checkBackend);
+      const report=records=>{
+        for(const record of records){
+          const target=record.target.nodeType===1?record.target:record.target.parentElement;
+          const element=target?.closest('[role="status"],[role="alert"],#status,#error');
+          if(!element||element.closest('.workbench-status')||!element.getClientRects().length)continue;
+          const text=element.textContent.trim().replace(/\s+/g,' ');
+          if(text)this.shellStatus=text.slice(0,240);
+        }
+      };
+      this.workbenchObserver=new MutationObserver(report);
+      this.workbenchObserver.observe(document.querySelector('.studio-content'),{subtree:true,childList:true,characterData:true});
+      // 内嵌页面只读取已有反馈，不启动额外的节点或健康检查。
+      document.querySelector('.studio-content').addEventListener('load',event=>{
+        if(event.target.tagName!=='IFRAME')return;
+        try{
+          const frame=event.target,doc=frame.contentDocument;if(!doc)return;
+          const observer=new MutationObserver(records=>{if(frame.isConnected&&frame.getClientRects().length){report(records);if(frame.src.includes('/navigation.html'))this.navigationMapLabel=doc.querySelector('#map-name')?.value||'';}});
+          observer.observe(doc.body,{subtree:true,childList:true,characterData:true});
+          frame.contentWindow.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+        }catch{/* 外部页面不读取内容 */}
+      },true);
+    },
+    async refreshHostIps(){
+      try{const response=await fetch('/api/host-network',{signal:AbortSignal.timeout(3000)});if(!response.ok)throw Error();const data=await response.json();this.hostIps=data.addresses||[];}catch{this.hostIps=['读取失败'];}
+    },
+    async checkBackend(){
+      if(this.backendChecking)return;this.backendChecking=true;
+      const controller=new AbortController();this.workbenchController=controller;const timer=setTimeout(()=>controller.abort(),3000);
+      try{const response=await fetch('/api/default-paths',{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!data||typeof data.maps!=='string')throw Error('服务返回无效');this.backendState='online';this.backendDetail='Web 服务可访问；不代表 ROS 节点或域控在线';}
+      catch(error){this.backendState='offline';this.backendDetail='Web 服务连接失败：'+error.message;}
+      finally{clearTimeout(timer);this.backendChecking=false;}
+    },
     terminalMessage(event) {
+      if(event.origin===location.origin&&event.data?.type==='navigation-status'&&[...document.querySelectorAll('.studio-content>iframe')].some(frame=>frame.contentWindow===event.source&&frame.getClientRects().length))this.shellStatus=String(event.data.text||'').slice(0,240);
+
       if (event.origin === location.origin && event.source === this.$refs.ssh?.contentWindow
           && event.data?.type === 'vehicle-ssh-status') this.vehicleSessionStatus = event.data.text;
     },
@@ -39,7 +98,9 @@ createApp({
       }
     },
     async openVehiclePage() {
-      this.page = 'vehicle';
+      this.page = 'real-system';
+      await nextTick();
+      document.querySelector('real-system-panel')?.selectTab('connection');
       if (this.vehicleOpened) return;
       this.vehicleOpened = true;
       this.vehicleProfileLoading = true;
@@ -48,7 +109,7 @@ createApp({
         const profile = await response.json();
         if (!response.ok) throw Error(profile.detail || '默认配置读取失败');
         this.applyVehicleProfile(profile, true);
-        if (this.page === 'vehicle') await this.startVehicleSession();
+        if (this.page === 'real-system') await this.startVehicleSession();
         else this.vehicleOpened = false;
       } catch (error) { this.vehicleSessionStatus = error.message; }
       finally { this.vehicleProfileLoading = false; }
@@ -168,41 +229,28 @@ createApp({
       if (!this.datasets.some(item => item.id === this.selected)) this.selected = this.datasets[0]?.id || '';
     },
     async browseMap() {
-      try {
-        if (!this.folderPath) this.folderPath = (await (await fetch('/api/default-paths')).json()).maps;
-        const picker = window.pywebview?.api;
-        if (typeof picker?.choose_directory !== 'function') {
-          this.showDirectoryInput = true;
-          this.notice = '';
-          return;
-        }
-        const directory = await picker.choose_directory('maps');
-        if (!directory) return;
-        await this.importMapFolder(directory);
-      } catch (error) { this.notice = error.message; }
+      this.directoryError='';
+      this.directoryPickerAvailable=typeof window.pywebview?.api?.choose_directory==='function';
+      this.$refs.mapDirectoryDialog.showModal();
+      if(!this.folderPath){try{this.folderPath=(await (await fetch('/api/default-paths')).json()).maps;}catch(error){this.directoryError='默认目录读取失败，请输入完整路径';}}
+    },
+    async chooseMapDirectory(){
+      try{const directory=await window.pywebview.api.choose_directory('maps');if(directory)this.folderPath=directory;}catch(error){this.directoryError=error.message;}
     },
     async importMapFolder(directory=this.folderPath.trim()) {
-      this.folderPath = directory;
-      if (!directory) {
-        this.notice = '请输入地图文件夹的完整路径。';
-        return;
-      }
+      if(this.directoryBusy)return;
+      if(!directory){this.directoryError='请输入地图文件夹的完整路径';return;}
+      this.directoryBusy=true;this.directoryError='';
       try {
-        this.notice = '正在读取地图…';
-        const response = await fetch('/api/datasets/import', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({directory})});
-        const result = await response.json();
-        if (!response.ok) throw Error(result.detail || '读取地图失败');
-        await this.refreshDatasets();
-        this.selected = result.id;
-        this.showDirectoryInput = false;
-        this.folderPath = '';
-        this.loadSelected();
-      } catch (error) { this.showDirectoryInput = true; this.notice = error.message; }
+        const response=await fetch('/api/datasets/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({directory})});
+        const result=await response.json();if(!response.ok)throw Error(result.detail||'读取地图失败');
+        await this.refreshDatasets();this.selected=result.id;this.folderPath=directory;this.loadSelected();
+        this.$refs.mapDirectoryDialog.close();
+      }catch(error){this.directoryError=error.message;}finally{this.directoryBusy=false;}
     },
     cancelDirectoryInput() {
-      this.showDirectoryInput = false;
-      this.folderPath = '';
-      this.notice = '';
+      if(this.directoryBusy)return;
+      this.$refs.mapDirectoryDialog.close();this.directoryError='';
     },
     loadSelected() {
       if (!this.selected) return;
@@ -213,7 +261,7 @@ createApp({
     wireMapping(event) {
       const link = event.target.contentDocument.querySelector('.mapping-heading a');
       if (link) {
-        link.textContent = '在高德上查看建图结果 →';
+        link.textContent = '查看建图结果 →';
         link.onclick = e => { e.preventDefault(); this.goAtlas(true); };
       }
     },
@@ -231,4 +279,4 @@ createApp({
 }).component('AButton',Button).component('RadarChartOutlined',RadarChartOutlined)
   .component('EnvironmentOutlined',EnvironmentOutlined).component('DotChartOutlined',DotChartOutlined)
   .component('CarOutlined',CarOutlined).component('ApiOutlined',ApiOutlined)
-  .component('AimOutlined',AimOutlined).component('ExportOutlined',ExportOutlined).mount('#studio');
+  .component('EditOutlined',EditOutlined).component('CompassOutlined',CompassOutlined).component('OrderedListOutlined',OrderedListOutlined).component('AimOutlined',AimOutlined).component('ExportOutlined',ExportOutlined).mount('#studio');

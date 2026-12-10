@@ -22,6 +22,7 @@ from rosbags.rosbag2 import ReaderError
 from uuid import UUID
 from vehicle_terminal import router as vehicle_terminal_router
 from real_system import router as real_system_router
+from navigation import router as navigation_router
 import localization_jobs
 from localization_view import bag_info, map_positions
 from map_directory import resolve_map_directory
@@ -73,6 +74,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.include_router(vehicle_terminal_router)
 app.include_router(real_system_router)
+app.include_router(navigation_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
@@ -192,6 +194,25 @@ def vehicle_login(action: str, request: Request, host: str = "192.168.10.5",
     except OSError as error:
         raise HTTPException(503, f"无法打开登录界面：{error}") from error
     return {"opened": action}
+
+
+@app.get('/api/host-network')
+def host_network():
+    import socket
+    addresses = set()
+    try:
+        import psutil
+        for interface, entries in psutil.net_if_addrs().items():
+            state = psutil.net_if_stats().get(interface)
+            if state and state.isup:
+                for entry in entries:
+                    if entry.family == socket.AF_INET and not ipaddress.ip_address(entry.address).is_loopback:
+                        addresses.add(entry.address)
+    except ImportError:
+        for entry in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if not ipaddress.ip_address(entry[4][0]).is_loopback:
+                addresses.add(entry[4][0])
+    return {'addresses': sorted(addresses)}
 
 
 @app.get('/api/default-paths')

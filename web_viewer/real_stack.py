@@ -1,7 +1,7 @@
 """实车地图、规划、轨迹控制的独立 Docker 生命周期。"""
 import json
 import time
-from real_localization import docker, ROOT
+from real_localization import docker, ROOT, check_direct_network
 
 GROUPS={'map','planning','control'}
 
@@ -34,6 +34,7 @@ def operate(group,action):
         if is_running(group):docker('stop','-t','3',name)
         return group+' 已关闭'
     if action!='start':raise ValueError('未知操作')
+    check_direct_network()
     if is_running(group):return group+' 已经运行'
     try:docker('container','inspect',name)
     except RuntimeError:pass

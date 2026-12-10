@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8"><title>本地 Docker</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:24px;background:#f0f2f5;color:#263238;font:15px 'Microsoft YaHei',sans-serif;height:100vh;display:flex;flex-direction:column;gap:12px}h1{margin:0;font-size:26px}header{background:white;border:1px solid #ddd;border-radius:8px;padding:20px}button,select{font:inherit;padding:10px 16px;border:1px solid #db9d30;border-radius:5px;margin-right:8px}button{background:#ffb535;cursor:pointer}iframe{flex:1;min-height:200px;width:100%;border:0;border-radius:8px;background:#121820}#empty{flex:1;background:#121820;color:#aab8c5;padding:24px;border-radius:8px}p{line-height:1.6}#status{margin-top:12px}
-</style>
+</style><link rel="stylesheet" href="/app-theme.css">
 <header><h1>本地 Docker</h1><p>进入已有容器，自动加载 ROS 环境。连接终端不会启动建图、定位或 RViz。</p>
 <select id="profile" aria-label="ROS 环境"><option value="mapping">本地工具 / 建图 · Domain 50</option><option value="localization">实车定位 · Domain 0</option></select>
 <button id="connect">进入 Docker</button><button id="disconnect">断开终端</button>

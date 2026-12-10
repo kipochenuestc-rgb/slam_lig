@@ -14,6 +14,14 @@ class RealSystemPanel extends HTMLElement {
       real-system-panel h1{font-size:26px;margin-top:0}real-system-panel section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;margin-bottom:16px}
       real-system-panel button{font:inherit;padding:10px 16px;cursor:pointer;border:1px solid #db9d30;border-radius:5px;background:#ffb535;margin-right:10px}
       real-system-panel button:disabled{opacity:.5;cursor:default}real-system-panel table{width:100%;border-collapse:collapse}real-system-panel th,real-system-panel td{text-align:left;padding:12px;border-bottom:1px solid #eee;vertical-align:top}
+      real-system-panel .real-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px;border-bottom:1px solid #ddd;padding-bottom:12px}
+      real-system-panel .real-tabs button{background:#fff;border-color:#ddd;margin:0}
+      real-system-panel .real-tabs button[aria-selected="true"]{background:#ffb535;border-color:#db9d30;font-weight:bold}
+      real-system-panel [role="tabpanel"][hidden]{display:none}
+      real-system-panel .vehicle-file-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+      real-system-panel .vehicle-file-actions label{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+      real-system-panel .vehicle-file-actions input[type="file"]{width:310px;max-width:100%;box-sizing:border-box}
+      real-system-panel #notice{display:block;margin:12px 0;overflow-wrap:anywhere}
       real-system-panel code{display:block;font-size:13px;overflow-wrap:anywhere}real-system-panel pre{white-space:pre-wrap;max-height:400px;overflow:auto}real-system-panel .ok{color:#16804a}real-system-panel .muted{color:#777}real-system-panel .bad{color:#c43822}real-system-panel .warn{color:#a86600}real-system-panel label{display:inline-block;margin:12px}real-system-panel input{font:inherit;width:120px;padding:8px}real-system-panel #hold{touch-action:none;user-select:none}real-system-panel .stop{background:#d64332;color:white}
     </style><h1>实车系统</h1>
     <section><p>域控：传感器、底盘驱动 → 电脑：实时定位、规划、控制 → 域控：底盘执行</p>
@@ -23,7 +31,8 @@ class RealSystemPanel extends HTMLElement {
       <p>时间同步使用互联网 NTP；Windows 校时可能弹出管理员授权窗口。请在车辆停止时执行。</p>
       <div id="time-result" role="status">尚未检查时间同步</div>
     </section><section><h2>路径规划状态</h2><p id="planning-state" role="status" aria-live="polite">正在读取规划状态…</p><code id="planning-goal"></code><p>在 RViz 设置终点后自动更新；规划成功不代表已启用自动行驶。</p></section><section id="real-vehicle"><h2>实车参数</h2>
-    <label>载入参数 JSON <input type="file" accept=".json,application/json"></label><button>下载当前配置</button>
+    <div class="vehicle-file-actions"><button id="vehicle-load-default">加载默认 JSON</button><label>选择其他 JSON <input type="file" accept=".json,application/json"></label><button id="vehicle-download">下载当前配置</button></div>
+    <p>默认 JSON 地址：<code id="vehicle-default-path">autoware/real/vehicle.json</code></p>
     <p>阿克曼车型：前轮转向、后轮保持直行。长度 m；速度 m/s；角度 rad（同时显示 °）；角速度 rad/s。轴距指前后车轴中心距离。</p>
     <div style="display:flex;flex-wrap:wrap;gap:20px"><div style="flex:1;min-width:300px"><canvas style="width:100%;height:330px"></canvas><label>前轮中心转向预览 / ° <input type="range" min="-34" max="34" step="1" value="0"></label></div>
     <table style="flex:1;min-width:280px"><thead><tr><th>参数</th><th>数值</th><th>单位</th></tr></thead><tbody></tbody></table></div><p role="status">正在加载参数…</p>
@@ -35,6 +44,7 @@ class RealSystemPanel extends HTMLElement {
     <section><h2>障碍停车</h2><p id="obstacle-state">尚未检查。点云、TF 或底盘反馈缺失时保持停车；障碍移除后需手动恢复。</p><button id="obstacle-resume">障碍移除后恢复</button></section>
     <section><h2>节点部署与健康</h2><p id="health-time">尚未采样。健康检查订阅关键话题 3 秒；节点在线不等于数据正常。</p><table><thead><tr><th>位置 / 模块</th><th>节点全名与在线状态</th><th>健康情况</th><th>操作</th></tr></thead><tbody id="modules"></tbody></table></section>
     <section><h2>域控实际运行情况</h2><p id="board"></p><pre id="discovered">点击“检查域控节点”读取，不启动驱动。</pre><details><summary>话题与网络</summary><pre id="topics"></pre></details></section>`;
+    this.setupTabs();
     this.querySelector('#probe').onclick = () => this.load(true);
     this.querySelector('#time-check').onclick=()=>this.timeAction('check');
     this.querySelector('#time-sync').onclick=()=>this.timeAction('sync');
@@ -57,6 +67,49 @@ class RealSystemPanel extends HTMLElement {
     this.load(false);
     this.pollPlanning();
     setupRealVehicle(this).then(cleanup=>{if(this.isConnected)this.vehicleCleanup=cleanup;else cleanup();});
+  }
+  setupTabs(){
+    // 移动原有 DOM，保留控件 ID、事件绑定和状态更新入口。
+    const sections=[...this.querySelectorAll(':scope > section')];
+    const [runtime,planning,vehicle,manual,obstacle,health,board]=sections;
+    health.querySelector('h2').after(this.querySelector('#probe'));
+    const timeSection=document.createElement('section');
+    const heading=document.createElement('h2');heading.textContent='时间同步';timeSection.append(heading);
+    const check=this.querySelector('#time-check'),sync=this.querySelector('#time-sync');
+    const explanation=sync.nextElementSibling,result=this.querySelector('#time-result');
+    timeSection.append(check,sync,explanation,result);
+    const nav=document.createElement('div');nav.className='real-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','实车系统功能');
+    const connection=document.createElement('div');connection.id='real-connection-content';
+    const definitions=[['vehicle','整车参数',[vehicle]],['connection','域控连接',[connection]],['time','时间同步',[timeSection]],['runtime','运行控制',[runtime,planning,manual,obstacle,health,board]]];
+    this.querySelector('h1').after(nav);
+    for(const [key,label,content] of definitions){
+      const button=document.createElement('button');button.type='button';button.id=`real-tab-${key}`;button.textContent=label;
+      button.setAttribute('role','tab');button.setAttribute('aria-controls',`real-panel-${key}`);
+      const panel=document.createElement('div');panel.id=`real-panel-${key}`;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',button.id);
+      panel.append(...content);this.append(panel);nav.append(button);
+      button.onclick=()=>this.selectTab(key);
+      button.onkeydown=event=>{
+        const buttons=[...nav.children];let index=buttons.indexOf(button);
+        if(event.key==='ArrowRight')index=(index+1)%buttons.length;
+        else if(event.key==='ArrowLeft')index=(index+buttons.length-1)%buttons.length;
+        else if(event.key==='Home')index=0;else if(event.key==='End')index=buttons.length-1;else return;
+        event.preventDefault();buttons[index].click();buttons[index].focus();
+      };
+    }
+    this.selectTab('runtime');
+  }
+  selectTab(key){
+    const changed=this.activeTab!==key;
+    if(this.activeTab&&this.activeTab!==key)this.releaseManual();
+    this.activeTab=key;
+    for(const button of this.querySelectorAll('.real-tabs [role="tab"]')){
+      const active=button.id===`real-tab-${key}`;
+      button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+      this.querySelector(`#${button.getAttribute('aria-controls')}`).hidden=!active;
+    }
+    // 车辆画布首次展示时重新测量，避免隐藏面板初始化为零宽度。
+    requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+    if(key==='connection'&&changed)window.dispatchEvent(new Event('real-connection-open'));
   }
   async autonomous(action){
     this.autoBusy=true;this.querySelector('#auto-start').disabled=true;
@@ -184,7 +237,7 @@ class RealSystemPanel extends HTMLElement {
     const notice=this.querySelector('#notice');
     this.releaseManual();
     const previous=[...this.querySelectorAll('button')].map(b=>[b,b.disabled]);
-    this.querySelectorAll('button:not(#manual-stop)').forEach(b=>b.disabled=true);
+    this.querySelectorAll('button:not(#manual-stop):not([role="tab"]):not(#auto-stop)').forEach(b=>b.disabled=true);
     const started=Date.now();
     notice.textContent='正在提交操作…';
     const progress=setInterval(()=>{notice.textContent=`正在执行 ${Math.floor((Date.now()-started)/1000)} 秒；完成后请检查节点状态。`;},1000);

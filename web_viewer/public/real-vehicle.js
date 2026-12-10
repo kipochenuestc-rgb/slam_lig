@@ -42,13 +42,18 @@ export async function setupRealVehicle(panel){
   function render(data){
     config=data;angle.max=String(data.max_steer_angle*180/Math.PI);angle.min=String(-Number(angle.max));angle.value='0';
     const tbody=section.querySelector('tbody');tbody.replaceChildren();
-    const model=tbody.insertRow();model.insertCell().textContent='运动学模型';model.insertCell().textContent='阿克曼 · 前轮转向';model.insertCell().textContent='—';
-    for(const [key,name,unit] of fields){
+    const dynamic=new Set(['max_steer_angle','max_speed','max_yaw_rate']);
+    for(const [title,isDynamic] of [['静态参数 · 车身结构',false],['动态参数 · 运行限制',true]]){
+      const heading=tbody.insertRow().insertCell();heading.colSpan=3;heading.textContent=title;
+      heading.style.cssText='background:#fff3d6;font-weight:bold';
+      if(!isDynamic){const model=tbody.insertRow();model.insertCell().textContent='运动学模型';model.insertCell().textContent='阿克曼 · 前轮转向';model.insertCell().textContent='—';}
+      for(const [key,name,unit] of fields.filter(([key])=>dynamic.has(key)===isDynamic)){
       const row=tbody.insertRow();
       const verified=data.dimensions_verified||data.drawing_verified_fields?.includes(key);
       row.insertCell().textContent=name+(verified?'':'（待确认）');
       row.insertCell().textContent=String(data[key])+(unit==='rad'?`（${(data[key]*180/Math.PI).toFixed(1)}°）`:'');
       row.insertCell().textContent=unit;
+      }
     }
     output.textContent='已加载 autoware/real/vehicle.json。'+(data.dimensions_verified?'尺寸标记为已核实。':'轴距、轮距按提供的底盘图填写，其余尺寸与转向机构仍待核实。')+' 更换配置后需重新启动地图、规划和控制；现有底盘指令转换仍待核对。';
     draw();
@@ -66,12 +71,22 @@ export async function setupRealVehicle(panel){
     }catch(error){output.textContent=error.message;}
     finally{event.target.value='';}
   };
-  section.querySelector('button').onclick=()=>{
+  section.querySelector('#vehicle-download').onclick=()=>{
     if(!config)return;
     const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='vehicle.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  try{render((await panel.request('/api/real-system/vehicle-config')).config);}
-  catch(error){output.textContent=error.message;}
+  async function loadDefault(){
+    const button=section.querySelector('#vehicle-load-default');button.disabled=true;
+    output.textContent='正在读取默认 JSON…';
+    try{
+      const result=await panel.request('/api/real-system/vehicle-config');
+      section.querySelector('#vehicle-default-path').textContent=result.absolute_path||result.path;
+      render(result.config);
+    }catch(error){output.textContent='默认 JSON 加载失败：'+error.message;}
+    finally{button.disabled=false;}
+  }
+  section.querySelector('#vehicle-load-default').onclick=loadDefault;
+  await loadDefault();
   return ()=>observer.disconnect();
 }

@@ -1,0 +1,129 @@
+/* Shared workbench theme: UI text uses one font; code and terminals stay monospaced. */
+:root{color-scheme:light;--app-font:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;--work:#f5f5f7;--panel:#ffffff;--inset:#f1f1f3;--edge:#dcdce1;--ink:#29292e;--muted:#686870;--action:#ffb535;--active:#f3a51f;--tint:#fff0d4;--accent-ink:#875300;--green:#875300;font-size:14px}
+html body,html body.mapping-page,html #studio,html real-system-panel,html simulation-panel{font-family:var(--app-font)!important;font-size:14px!important;line-height:1.5;color:var(--ink)!important;background:var(--work)!important}
+body button,body input,body select,body textarea,body dialog,body label,body output,body option,body .ant-btn,body .ant-modal,body .ant-select,body .ant-message{font-family:var(--app-font)!important;font-size:14px!important}
+body pre,body code,body kbd,.xterm{font-family:Consolas,"Cascadia Code",monospace}
+body h1{font-size:22px!important;font-weight:600!important;letter-spacing:0;color:var(--ink)!important}body h2,dialog h2{font-size:17px!important;font-weight:600!important;color:var(--ink)!important}body h3{font-size:14px!important;color:var(--ink)!important}
+body button,body .button,body .bar .ant-btn,body .bar nav a,body .directory-picker button,body #folders button{background:#ffb535!important;border:1px solid #e4a22d!important;border-radius:6px!important;box-shadow:none!important;color:#362b17!important;font-weight:400;cursor:pointer}
+body button:not(:disabled):hover,body .button:hover,body .bar nav a:hover{background:#f3a51f!important;color:#362b17!important;border-color:#d79520!important}
+body button:disabled{opacity:.45;cursor:default}body button.stop,body button#stop,body button#all-stop,body button#auto-stop,body button#manual-stop{background:#fff0ec!important;border-color:#d6a29b!important;color:#a5362d!important}
+body input:not([type=range]):not([type=checkbox]),body select,body textarea{background:#ffffff!important;color:#29292e!important;border:1px solid #d1d1d7!important;border-radius:6px!important;font:inherit}input::placeholder,textarea::placeholder{color:#85858c!important}input[type=checkbox],input[type=range]{accent-color:#eba526!important}body :focus-visible{outline:2px solid #eba526!important;outline-offset:2px}
+body dialog,body .ant-modal-content,body .ant-modal-header{font-family:var(--app-font)!important;background:#ffffff!important;color:var(--ink)!important;border:1px solid #d1d1d7;border-radius:12px!important;box-shadow:0 12px 45px #0002!important}dialog::backdrop{background:#24242940;backdrop-filter:blur(2px)}dialog p,dialog label{color:var(--ink)}
+body .workspace-card,body .metrics,body .map-card,body .session,body .processing-summary,body .sidebar,body .map-toolbar,body .map-footer,body .vehicle-panel,body .vehicle-status,body .vehicle-wifi,body .loc-toolbar,body .playback,body .prior-tools,body .toolbar,body .directory-picker,body .sim-controls,body .vehicle-preview,body real-system-panel section,body:has(#bagForm)>header,body:has(#profile)>header,body:has(#editor-fields)>header,body:has(#editor-fields) main>aside{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--edge)!important;border-radius:6px!important;box-shadow:none!important}
+body .muted,body .subtitle,body .breadcrumb,body .hint,body .vehicle-panel p,body .vehicle-controls label,body .vehicle-wifi label,body #station-hint,body #source-info,body #legend,body #mapping-panel p,body #mapping-panel pre,body #map-label,body #quality-summary,body #quality-context,body .feedback,body .layers label,body .session p{color:var(--muted)!important}
+body table{color:var(--ink)}body td,body th,body .station-card,body .real-tabs,body .dialog-heading,body .dialog-footer{border-color:var(--edge)!important}body th{color:#64646c}body .rig-layout tr.selected{background:#fff1d7}body .ok{color:#278052!important}body .bad,body #error,body #create-map-error,body #edit-map-error{color:#bc4439!important}body .warn{color:#966000!important}
+body .notice,body .dialog-info,body #toast{background:#fff4df!important;color:#72501a!important}body .real-tabs button{background:#ffffff!important;color:#62626a!important;border:0!important;border-radius:0!important;border-bottom:2px solid transparent!important}body .real-tabs button[aria-selected=true]{color:#362b17!important;border-bottom-color:#eba526!important;background:#fff0d2!important}
+/* Desktop workbench shell: title, activity rail, navigation, editor area, status. */
+html body:has(#studio){overflow:hidden}html #studio{height:100dvh;display:grid;grid-template-columns:48px 186px minmax(0,1fr);grid-template-rows:36px minmax(0,1fr) 26px;overflow:hidden}
+.workbench-title{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:10px;padding:0 12px;background:#eeeef0;border-bottom:1px solid #d6d6dc;min-width:0;font-size:13px;user-select:none}.workbench-title strong{font-weight:500}.workspace-caption{color:#777;font-size:12px}.title-context{margin:auto;max-width:40%;width:420px;text-align:center;background:#fafafa;border:1px solid #d6d6dc;border-radius:5px;color:#666;font-size:12px}.workbench-title button{font-size:12px!important;padding:1px 9px;background:transparent!important;border-color:transparent!important;margin:0}
+.activity-rail{grid-column:1;grid-row:2;display:flex;flex-direction:column;background:#ebebee;border-right:1px solid #dcdce1}.activity-rail button{display:flex;align-items:center;justify-content:center;width:48px;height:49px;font-size:23px!important;border:0!important;border-radius:0!important;border-left:2px solid transparent!important;background:transparent!important;color:#71717a!important;padding:0}.activity-rail button .anticon{font-size:23px}.activity-rail button code{font-size:18px}.activity-rail button[aria-pressed=true]{border-left-color:#eba526!important;background:#ffe9bd!important;color:#392c17!important}.activity-rail button:hover{background:#ffe9bd!important;color:#392c17!important}
+html #studio>.bar{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:12px;padding:13px 0;background:#ffffff!important;border-right:1px solid #dcdce1;overflow:auto;min-width:0}html #studio .bar .brand{font-size:12px;color:#71717a;padding:0 15px;font-weight:500;letter-spacing:1px}.bar .brand img{display:none}html #studio .bar nav{display:grid;gap:1px;width:100%}html #studio .bar nav>*{display:flex;justify-content:flex-start;align-items:center;width:100%;height:36px;padding:5px 14px;font-size:13px!important;font-weight:400;background:transparent!important;color:#42424a!important;border:0!important;border-radius:0!important;box-shadow:none!important}html #studio .bar nav .anticon{font-size:16px;width:18px;margin-right:4px}html #studio .bar nav [aria-pressed=true]{background:#ffe9bd!important;color:#392c17!important;box-shadow:inset 2px 0 #eba526!important}html #studio .bar nav>*:hover{background:#fff0d2!important}
+html #studio>.studio-content{grid-column:3;grid-row:2;display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0;background:#f5f5f7}.studio-content>iframe{flex:1;min-height:0;background:#f5f5f7}.studio-content>real-system-panel,.studio-content>simulation-panel{flex:1;min-height:0;overflow:auto;padding:20px!important}
+.editor-tabs{display:flex;align-items:center;flex:0 0 38px;background:#eeeef0;border-bottom:1px solid #dcdce1;overflow:hidden;min-width:0}.editor-tab{height:38px;display:flex;align-items:center;gap:9px;padding:0 20px;background:#f5f5f7;color:#29292e;border-top:1px solid #eba526;border-right:1px solid #dcdce1;white-space:nowrap;font-size:13px}.tab-dot{width:8px;height:8px;border:1px solid #e2a52f;border-radius:2px}.workbench-breadcrumb{margin-left:18px;color:#787880;font-size:12px;white-space:nowrap}
+.workbench-status{grid-column:1/-1;grid-row:3;background:#f0f0f3;color:#392c17!important;display:flex;align-items:center;gap:17px;padding:0 12px 0 0;height:26px;min-width:0;font-size:12px;font-family:var(--app-font);white-space:nowrap;z-index:10}.workbench-status>span,.workbench-status time{color:inherit!important;overflow:hidden;text-overflow:ellipsis;min-width:0}.workbench-status [data-state=offline]{color:#a45b00!important}.status-remote{background:#ffb535;align-self:stretch;padding:3px 12px;font-weight:bold}.status-feedback{flex:1}.status-map{max-width:240px}.status-network{max-width:200px}.workbench-status time{margin-right:12px;font-variant-numeric:tabular-nums}
+html #studio.sidebar-collapsed{grid-template-columns:48px 0 minmax(0,1fr)}html #studio.sidebar-collapsed>.bar{visibility:hidden;padding:0;border:0}
+/* Keep the light map canvas and overlays previously requested. */
+body #view{background:#e9ebed}body .view-badge{color:#303b44}body .view-badge small{color:#68747e}body:has(#editor-fields) header{padding:14px 20px;border-bottom:1px solid var(--edge)}body:has(#editor-fields) h1{margin-bottom:10px}body:has(#editor-fields) #message{color:#866019;min-height:21px}body:has(#editor-fields) .switch-label input:checked+.switch-track{background:#ffb535}body:has(#editor-fields) main{height:calc(100vh - 200px)}body:has(#editor-fields) #source-info{margin-top:4px}
+@media(max-width:1000px){html #studio{grid-template-columns:44px 150px minmax(0,1fr)}.activity-rail button{width:44px}.status-network,.workbench-breadcrumb,.workspace-caption{display:none}.status-map{max-width:160px}html #studio.sidebar-collapsed{grid-template-columns:44px 0 minmax(0,1fr)}}
+@media(max-width:700px){html #studio{grid-template-columns:40px 120px minmax(0,1fr)}.activity-rail button{width:40px}.status-map,.title-context{display:none}html #studio .bar nav>*{font-size:12px!important;padding:5px 7px}.workbench-status{gap:9px}html #studio.sidebar-collapsed{grid-template-columns:40px 0 minmax(0,1fr)}}
+
+/* The logo amber is the single action accent across every page and dialog. */
+.workbench-status{border-top:1px solid #d8d8dd;color:#5d5d65!important}.status-remote{color:#493314!important}.workbench-status [data-state=online]{color:#5d5d65!important}
+body .real-tabs button[aria-selected=true]{color:#754b08!important}
+body .workbench-title button{color:#55555d!important}
+body .activity-rail button[aria-pressed=true],html #studio .bar nav [aria-pressed=true]{color:#754b08!important}
+body .workspace-card,body .sim-controls,body real-system-panel section{border-radius:8px!important}
+body .view-switch button.selected,body .toolbar button.active,body .rig-views button[aria-pressed=true]{background:#ffb535!important;color:#362b17!important;border-color:#e4a22d!important}
+body .secondary,body .text-button{background:#fff8eb!important;color:#705018!important;border-color:#e5d2b0!important}
+body .switch-track{background:#d9d9df}body input:checked+.switch-track{background:#ffb535!important}
+
+/* Single navigation column, without redundant activity rail or title controls. */
+html #studio{grid-template-columns:186px minmax(0,1fr)}html #studio>.bar{grid-column:1}html #studio>.studio-content{grid-column:2}
+#editor-fields .switch-label{margin-left:auto}#current-map{margin:10px 0 0;font-weight:600;color:var(--ink)}body:has(#editor-fields) #message:empty{display:none}
+@media(max-width:1000px){html #studio{grid-template-columns:150px minmax(0,1fr)}}
+@media(max-width:700px){html #studio{grid-template-columns:120px minmax(0,1fr)}}
+
+/* Bag controls first, extrinsics second, sensor list last at every window width. */
+.mapping-workspace{display:flex!important;flex-direction:column!important;align-items:stretch!important}.mapping-workspace>.mapping-columns{order:0!important;width:100%!important}.mapping-workspace>.rig-section{order:1!important;width:100%!important}.mapping-workspace>.rig-layout{order:2!important;width:100%!important}
+.status-ip{padding-left:10px;max-width:320px;flex-shrink:0}.workbench-status .status-remote{display:none}
+
+.station-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.station-heading h2{margin:8px 0}.station-heading .switch-label{white-space:nowrap;margin:0}
+#station-batch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0}#station-selected{white-space:nowrap;color:var(--muted);font-size:12px}
+body #station-table{overflow-x:auto;max-width:100%;padding-bottom:8px}body .station-grid{width:100%;min-width:720px;border-collapse:collapse}body .station-grid td,body .station-grid th{padding:7px 5px;white-space:nowrap;font-size:12px}body .station-grid input:not([type=checkbox]){width:95px;min-width:0;padding:7px 5px}body .station-grid input.station-name{width:120px}body .station-grid input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle}body .station-grid .selected{background:#fff4df}body .station-grid .station-actions-cell{white-space:nowrap}body .station-actions-cell button{padding:6px 8px;margin-right:5px}
+
+/* Editor spans the full viewport; only its station list scrolls. */
+html:has(body.edit-mode){height:100%;overflow:hidden}
+body.edit-mode{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+body.edit-mode>header{grid-column:1;grid-row:1;min-width:0;padding:12px 18px;border-radius:0!important}
+body.edit-mode>main{grid-column:1;grid-row:2;display:block!important;height:auto!important;min-height:0;min-width:0;overflow:hidden}
+body.edit-mode #view{height:100%;min-height:0}
+body.edit-mode>aside{grid-column:2;grid-row:1/-1;display:flex;flex-direction:column;min-width:0;min-height:0;padding:14px 12px 0;background:var(--panel);border-left:1px solid var(--edge);overflow:hidden}
+body.edit-mode>aside #legend,body.edit-mode>aside #station-hint{font-size:12px;margin:0 0 12px}
+body.edit-mode #station-table{flex:1;min-height:0;overflow:auto}
+.station-footer{flex-shrink:0;margin:0 -12px;padding:12px;background:var(--panel);border-top:1px solid var(--edge)}
+body #view .current-map-badge{left:12px;top:auto;bottom:58px;margin:0;color:#303b44;max-width:calc(100% - 24px);overflow-wrap:anywhere}
+@media(max-width:1100px){body.edit-mode{grid-template-columns:minmax(0,1fr) 320px}}
+@media(max-width:700px){body.edit-mode{grid-template-columns:minmax(0,1fr) 270px}}
+
+/* Fill the iframe independently of intrinsic content and anchor station actions. */
+body.edit-mode{position:fixed;inset:0;height:100%!important;min-height:0;grid-template-rows:min-content minmax(0,1fr)}
+body.edit-mode>aside{height:100%;align-self:stretch;box-sizing:border-box}
+body.edit-mode .station-footer{margin-top:auto}
+.view-mode{position:absolute;right:12px;top:64px;z-index:3;display:flex;gap:4px;padding:4px;background:#fffffff0;border:1px solid #ccd0d4;border-radius:6px}
+.view-mode button{min-width:44px;padding:5px 10px;background:#fff!important;color:#66532d!important;border-color:#d8d8dc!important}.view-mode button[aria-pressed=true]{background:#ffb535!important;border-color:#e4a22d!important;color:#362b17!important}
+
+/* Explicit positioning keeps the station footer at the actual viewport bottom,
+   regardless of the map header's intrinsic grid height. */
+body.edit-mode>aside{position:absolute!important;top:0;right:0;bottom:0;width:380px;height:auto!important;display:flex!important;overflow:hidden}
+body.edit-mode .station-footer{margin-top:auto!important;flex:0 0 auto}
+body.edit-mode #station-table{flex:1 1 0!important;min-height:0}
+#save-as-error{color:#bc4439}
+@media(max-width:1100px){body.edit-mode>aside{width:320px}}
+@media(max-width:700px){body.edit-mode>aside{width:270px}}
+
+.map-directory-dialog{width:min(620px,calc(100vw - 40px));padding:24px;max-height:85vh}.map-directory-dialog h2{margin-top:0}.map-directory-dialog p{color:var(--muted)}.directory-path-row{display:flex;gap:8px;margin:8px 0 20px}.directory-path-row input{flex:1;min-width:0;padding:10px}.directory-path-row button{white-space:nowrap}.map-directory-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px}.map-directory-dialog button{padding:8px 14px}.map-directory-dialog .directory-error{color:#bc4439}
+
+/* Editor sidebar must not inherit the generic 60vh mobile sidebar cap. */
+body.edit-mode>aside{max-height:none!important;min-height:0}
+
+/* Native titlebar supplies app branding; reclaim the duplicated web title row. */
+html.native-desktop #studio{grid-template-rows:0 minmax(0,1fr) 26px}
+html.native-desktop .workbench-title{display:none}
+
+/* Compact station editor and raised, rounded map canvas. */
+body .station-grid{min-width:535px}body .station-grid td,body .station-grid th{padding:6px 3px}body .station-grid input:not([type=checkbox]){width:65px;padding:6px 4px;font-size:12px!important}body .station-grid input.station-name{width:78px}body .station-actions-cell button{padding:5px;margin-right:3px;font-size:12px!important}
+body.edit-mode>main{padding:4px 5px 6px;overflow:visible}
+body.edit-mode #view{border:1px solid #d7dbe0;border-radius:6px;overflow:hidden;box-shadow:0 2px 7px #26334412;background:#e9ebed}
+
+/* Compact default station sidebar; source information belongs at the bottom. */
+body.edit-mode{grid-template-columns:minmax(0,1fr) 250px}
+body.edit-mode>aside{width:250px}
+body.edit-mode>main{display:flex!important;flex-direction:column;padding-bottom:6px}
+body.edit-mode #view{flex:1;min-height:0;height:auto}
+.map-source-footer{flex-shrink:0;padding:5px 4px 0;min-width:0}
+body.edit-mode .map-source-footer #source-info{display:block;margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+@media(max-width:700px){body.edit-mode{grid-template-columns:minmax(0,1fr) 220px}body.edit-mode>aside{width:220px}}
+
+/* The rounded floating island is specific to map editing; navigation fills its canvas. */
+body:not(.edit-mode) #view{border-radius:0!important;box-shadow:none!important;border:0!important}
+body:not(.edit-mode) #message[hidden]{display:none!important}
+
+body:not(.edit-mode) #view .current-map-badge{left:12px;top:auto;bottom:58px;margin:0;color:#303b44}
+
+/* Page identity is already shown in the app tab. */
+body.navigation-mode>header{display:none}
+
+/* Editing actions sit below the map, while the station sidebar spans both rows. */
+body.edit-mode{grid-template-rows:minmax(0,1fr) auto}
+body.edit-mode>main{grid-row:1}
+body.edit-mode>header{grid-row:2;border-top:1px solid var(--edge);border-bottom:0;padding:8px 14px}
+body.edit-mode #editor-fields{gap:8px}
+body.edit-mode #live-status{display:block;margin-bottom:5px;font-size:12px;color:var(--muted)}
+
+/* Navigation uses the full iframe height with stations docked at the bottom. */
+html:has(body.navigation-mode){height:100%;overflow:hidden}
+body.navigation-mode{height:100dvh;overflow:hidden}
+body.navigation-mode>main{display:flex!important;flex-direction:column;height:100dvh!important;min-height:0;overflow:hidden}
+body.navigation-mode #view{flex:1 1 0;min-height:0!important;height:auto!important}
+body.navigation-mode main>aside{flex:0 0 auto;max-height:30vh!important;overflow:auto;margin:0;border-top:1px solid var(--edge);border-radius:0!important}
+body.navigation-mode .station-heading h2{margin:0 0 8px}

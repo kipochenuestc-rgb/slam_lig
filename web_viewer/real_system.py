@@ -35,6 +35,8 @@ def startup_status():
 def start_in_background(request: Request):
     same_origin(request)
     if manual_lock.locked():raise HTTPException(409,'请先断开手动控制')
+    try:real_localization.check_direct_network()
+    except Exception as exc:raise HTTPException(409,str(exc)) from exc
     if not startup_lock.acquire(blocking=False):return dict(startup_job)
     startup_job.clear()
     startup_job.update(state='starting',started_at=time.time(),message='启动请求已接收，正在启动各模块',results=[])
@@ -268,7 +270,8 @@ def time_status():
 
 @router.get('/vehicle-config')
 def vehicle_config():
-    return {'config':real_vehicle_config.read(),'path':'autoware/real/vehicle.json'}
+    return {'config':real_vehicle_config.read(),'path':'autoware/real/vehicle.json',
+            'absolute_path':str(real_vehicle_config.FILE)}
 
 
 @router.post('/vehicle-config')

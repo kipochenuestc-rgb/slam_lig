@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import threading
 import time
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / 'runs/real-localization'
@@ -34,6 +35,19 @@ def docker(*args):
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout or 'Docker 命令执行失败，未返回错误详情').strip()[-1500:])
     return (result.stdout or '').strip()
+
+
+def check_direct_network():
+    """启动前核对 DDS 绑定地址，不改动网卡或自动切换到其他网络。"""
+    configured=ET.parse(ROOT/'autoware/real/direct_cyclone.xml').find('.//NetworkInterface').get('address')
+    result=subprocess.run(['wsl.exe','-d','Ubuntu-24.04','--exec','ip','-j','-4','address'],
+        stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8,
+        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    if result.returncode:raise RuntimeError('无法检查 WSL 网络地址')
+    addresses={a['local'] for row in json.loads(result.stdout or '[]') for a in row.get('addr_info',[])}
+    if configured not in addresses:
+        current='、'.join(sorted(a for a in addresses if not a.startswith('127.'))) or '无'
+        raise RuntimeError(f'域控网络未连接：DDS 绑定 {configured}，WSL 当前地址为 {current}。请连接域控网线并恢复对应 IP 后重试。')
 
 
 def status():
@@ -76,6 +90,7 @@ def operate(action):
             return 'Docker 内定位进程已关闭'
         if action != 'start':
             raise ValueError('未知定位操作')
+        check_direct_network()
         if status()['running']:
             return 'Docker 内定位已经运行'
         if docker('inspect', '-f', '{{.State.Running}}', CONTAINER) != 'true':

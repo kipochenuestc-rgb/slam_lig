@@ -39,6 +39,8 @@ class Visualization(Node):
         self.create_subscription(PoseWithCovarianceStamped,'/initialpose',lambda m:self.input_pose('initial',m.header,m.pose.pose),1)
         self.create_subscription(PoseStamped,'/goal_pose',lambda m:self.input_pose('goal',m.header,m.pose),1)
         self.create_subscription(Trajectory,'/planning/trajectory',self.trajectory,1)
+        self.navigation_scan_at=0.
+        self.create_subscription(PointCloud2,'/sensing/point_cloud_hasco_4lidars',self.navigation_scan,qos_profile_sensor_data)
         self.create_subscription(String,'/localization/ndt_status',self.on_quality,1)
         # 使用已归一到 WGS84 椭球高的输入，不能再次使用原始 GGA 海拔。
         self.create_subscription(NavSatFix,'/real/gnss/fix',self.on_gnss_height,qos_profile_sensor_data)
@@ -73,6 +75,20 @@ class Visualization(Node):
         result=copy.deepcopy(msg);result.header.frame_id='map'
         result.pose.position.z+=self.map_height
         self.goal_pub.publish(result)
+
+    def navigation_scan(self,msg):
+        if time.monotonic()-self.navigation_scan_at<.5:return
+        self.navigation_scan_at=time.monotonic()
+        try:
+            tf=self.tf.lookup_transform('map',msg.header.frame_id,rclpy.time.Time.from_msg(msg.header.stamp))
+            values=point_cloud2.read_points_numpy(msg,field_names=('x','y','z'),skip_nans=True)
+            values=values[::max(1,len(values)//2500)]
+            q=tf.transform.rotation;t=tf.transform.translation
+            xyz=Rotation.from_quat([q.x,q.y,q.z,q.w]).apply(values)+[t.x,t.y,t.z]
+            folder=Path('/project/runs/real-navigation');folder.mkdir(exist_ok=True)
+            temp=folder/'live.tmp';temp.write_text(json.dumps({'frame':'map','map_file':'maps/map_20261128_164837/lanelet2_map.osm','received_at':time.time(),'stamp':msg.header.stamp.sec+msg.header.stamp.nanosec/1e9,'points':xyz.tolist()}));temp.replace(folder/'live.json')
+        except Exception as exc:
+            self.get_logger().debug('Navigation scan unavailable: '+str(exc))
 
     def ground_initial(self,msg):
         if msg.header.frame_id!='rviz_ground':return

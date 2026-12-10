@@ -107,7 +107,7 @@ def main():
                     return folders[0] if folders else None
 
             icon_path = Path(__file__).resolve().parent / "public" / "toolbox.ico"
-            window = webview.create_window("ADToolBox", url, js_api=MapPicker(), width=1380, height=900, min_size=(800,600))
+            window = webview.create_window("ADToolBox", url + "?desktop=1", js_api=MapPicker(), width=1380, height=900, min_size=(800,600))
             def close_children():
                 for child in list(webview.windows):
                     if child is not window:
